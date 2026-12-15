@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Chobay.Api/Chobay.Api.csproj" />
+    <Project Path="src/Chobay.Domain/Chobay.Domain.csproj" />
+    <Project Path="src/Chobay.Web/Chobay.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Chobay.Tests/Chobay.Tests.csproj" />
+  </Folder>
+</Solution>

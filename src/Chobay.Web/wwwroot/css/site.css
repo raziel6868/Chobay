@@ -1,0 +1,42 @@
+html {
+  font-size: 15px;
+}
+
+body {
+  background: #fafafa;
+}
+
+.chobay-brand {
+  font-size: 1.9rem;
+  font-weight: 800;
+  letter-spacing: -1px;
+  color: #0f766e;
+}
+
+.chobay-brand span {
+  color: #f59e0b;
+}
+
+.btn-primary {
+  --bs-btn-bg: #0f766e;
+  --bs-btn-border-color: #0f766e;
+  --bs-btn-hover-bg: #115e59;
+  --bs-btn-hover-border-color: #115e59;
+  --bs-btn-active-bg: #134e4a;
+}
+
+.btn-outline-primary {
+  --bs-btn-color: #0f766e;
+  --bs-btn-border-color: #0f766e;
+  --bs-btn-hover-bg: #0f766e;
+  --bs-btn-hover-border-color: #0f766e;
+}
+
+.slice-card {
+  border-left: 4px solid #0f766e;
+}
+
+.listing-card img {
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+}

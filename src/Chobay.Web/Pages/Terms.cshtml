@@ -1,0 +1,14 @@
+@page
+@{
+    ViewData["Title"] = "Quy chế sàn";
+}
+<h1 class="h3">Quy chế hoạt động sàn Chobay (bản mô phỏng cho đồ án)</h1>
+<ol class="mt-3">
+    <li><strong>Mô hình:</strong> Chobay là sàn C2C/B2C. Mọi người dùng đều mua được; chỉ người bán <em>đã xác minh</em> mới được đăng tin.</li>
+    <li><strong>Thông tin hàng hoá:</strong> người bán phải mô tả trung thực tình trạng (Mới / Đã dùng / Tân trang / Hỏng, lấy linh kiện) và ảnh thật của sản phẩm.</li>
+    <li><strong>Giá:</strong> giá tại thời điểm đặt hàng được giữ nguyên cho đơn đó; sàn lưu lịch sử giá để chống khuyến mãi ảo.</li>
+    <li><strong>Thanh toán:</strong> đơn chưa thanh toán sẽ tự huỷ sau 15 phút. Sàn không lưu thông tin thẻ.</li>
+    <li><strong>Sau giao dịch:</strong> người mua xác nhận đã nhận hàng; đơn tự hoàn tất sau thời hạn đổi trả 7 ngày. Hai bên được đánh giá nhau trong vòng 60 ngày.</li>
+    <li><strong>Dữ liệu cá nhân:</strong> chỉ thu thập dữ liệu cần cho giao dịch (email, tên, địa chỉ nhận hàng). Không thu ngày sinh, CCCD.</li>
+    <li><strong>Khiếu nại:</strong> quản trị viên có quyền phân xử khiếu nại, ẩn tin vi phạm và khoá tài khoản.</li>
+</ol>

@@ -1,0 +1,83 @@
+﻿@using System.Security.Claims
+@using Chobay.Web.Services
+@{
+    var signedIn = User.Identity?.IsAuthenticated == true;
+    var perm = int.TryParse(User.FindFirstValue(WebClaims.Permissions), out var p) ? p : 0;
+    var isSeller = User.FindFirstValue(WebClaims.SellerVerified) == "true";
+}
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewData["Title"] - Chobay</title>
+    <script type="importmap"></script>
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/Chobay.Web.styles.css" asp-append-version="true" />
+</head>
+<body class="d-flex flex-column min-vh-100">
+    <header class="border-bottom bg-white">
+        <div class="container py-2 d-flex flex-wrap align-items-center gap-3">
+            <a class="chobay-brand text-decoration-none" asp-page="/Index">cho<span>bay</span></a>
+
+            <form class="flex-grow-1 d-flex" method="get" asp-page="/Listings/Index" role="search">
+                <input class="form-control rounded-start-pill" type="search" name="q" placeholder="Tìm kiếm mọi thứ..." aria-label="Tìm kiếm" />
+                <button class="btn btn-primary rounded-end-pill px-4" type="submit">Tìm</button>
+            </form>
+
+            <nav class="d-flex align-items-center gap-2 small">
+                <a class="nav-link px-2" asp-page="/Cart/Index">🛒 Giỏ hàng</a>
+                @if (signedIn)
+                {
+                    <div class="dropdown">
+                        <button class="btn btn-sm btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown">@User.Identity!.Name</button>
+                        <ul class="dropdown-menu dropdown-menu-end">
+                            <li><a class="dropdown-item" asp-page="/Orders/Index">Đơn đã mua</a></li>
+                            @if (isSeller)
+                            {
+                                <li><a class="dropdown-item" asp-page="/Seller/Index">Kênh người bán</a></li>
+                            }
+                            @if (perm != 0)
+                            {
+                                <li><a class="dropdown-item" asp-page="/Admin/Index">Quản trị</a></li>
+                            }
+                            <li><hr class="dropdown-divider" /></li>
+                            <li>
+                                <form method="post" asp-page="/Account/Logout">
+                                    <button class="dropdown-item" type="submit">Đăng xuất</button>
+                                </form>
+                            </li>
+                        </ul>
+                    </div>
+                }
+                else
+                {
+                    <a class="btn btn-sm btn-outline-primary" asp-page="/Account/Login">Đăng nhập</a>
+                    <a class="btn btn-sm btn-primary" asp-page="/Account/Register">Đăng ký</a>
+                }
+            </nav>
+        </div>
+    </header>
+
+    <main role="main" class="container py-4 flex-grow-1">
+        @if (TempData["Flash"] is string flash)
+        {
+            <div class="alert alert-info alert-dismissible fade show">@flash<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
+        }
+        @RenderBody()
+    </main>
+
+    <footer class="border-top text-muted small py-3 bg-light">
+        <div class="container d-flex justify-content-between flex-wrap gap-2">
+            <span>&copy; 2026 Chobay – đồ án môn PRN232. Nghiệp vụ tham khảo từ các sàn TMĐT C2C (lấy cảm hứng từ eBay); không liên kết với bất kỳ thương hiệu nào.</span>
+            <a asp-page="/Terms">Quy chế sàn</a>
+        </div>
+    </footer>
+
+    <script src="~/lib/jquery/dist/jquery.min.js"></script>
+    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="~/js/site.js" asp-append-version="true"></script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

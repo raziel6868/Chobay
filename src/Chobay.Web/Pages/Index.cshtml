@@ -1,0 +1,40 @@
+﻿@page
+@model IndexModel
+@{
+    ViewData["Title"] = "Trang chủ";
+}
+
+<div class="p-4 p-md-5 mb-4 bg-white rounded-3 border">
+    <h1 class="fw-bold">Mua bán đồ mới và đồ cũ, người với người.</h1>
+    <p class="lead text-muted mb-0">Chobay là sàn thương mại điện tử C2C mô phỏng cho đồ án PRN232: ASP.NET Core Web API + Razor Pages.</p>
+</div>
+
+<div class="row g-3">
+    <div class="col-md-4">
+        <div class="card h-100 slice-card">
+            <div class="card-body">
+                <h5 class="card-title">Lát 1 · Người bán &amp; Sản phẩm</h5>
+                <p class="card-text small text-muted">Đăng tin, tồn kho lật bit, lịch sử giá, tìm kiếm OData.</p>
+                <a asp-page="/Listings/Index" class="stretched-link">Xem sản phẩm →</a>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card h-100 slice-card">
+            <div class="card-body">
+                <h5 class="card-title">Lát 2 · Giỏ → Đơn → Thanh toán</h5>
+                <p class="card-text small text-muted">Tách đơn theo người bán, giữ hàng không oversell, thanh toán idempotent.</p>
+                <a asp-page="/Cart/Index" class="stretched-link">Mở giỏ hàng →</a>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card h-100 slice-card">
+            <div class="card-body">
+                <h5 class="card-title">Lát 3 · Sau bán hàng &amp; Quản trị</h5>
+                <p class="card-text small text-muted">Giao hàng, feedback &amp; uy tín, phân quyền admin bằng bitmask.</p>
+                <a asp-page="/Orders/Index" class="stretched-link">Đơn đã mua →</a>
+            </div>
+        </div>
+    </div>
+</div>

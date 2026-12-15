@@ -1,0 +1,9 @@
+@* Khung chờ cho các trang chưa làm. ViewData: Owner, Brs, Hint *@
+<div class="card border-warning">
+    <div class="card-body">
+        <h1 class="h4">@ViewData["Title"]</h1>
+        <p class="mb-1"><span class="badge text-bg-warning">Đang xây dựng</span> Phụ trách: <strong>@ViewData["Owner"]</strong></p>
+        <p class="mb-1 small">Yêu cầu: <code>@ViewData["Brs"]</code></p>
+        <p class="text-muted small mb-0">@ViewData["Hint"]</p>
+    </div>
+</div>
