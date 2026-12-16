@@ -256,18 +256,18 @@
                             </td>
                             <td class="text-end fw-semibold">@((l.CurrentPrice ?? 0m).ToString("N0")) đ</td>
                             <td class="text-end">
-                                @if (l.IsActive)
+                                @if (l.Status != "Ended")
                                 {
                                     <form method="post" asp-page-handler="HideListing" class="d-inline">
                                         <input type="hidden" name="id" value="@l.Id" />
-                                        <button class="btn btn-sm btn-outline-warning" type="submit">
-                                            <i class="bi bi-eye-slash me-1"></i>Ẩn tin
+                                        <button class="btn btn-sm btn-outline-danger" type="submit">
+                                            <i class="bi bi-eye-slash me-1"></i>Ẩn / Gỡ tin
                                         </button>
                                     </form>
                                 }
                                 else
                                 {
-                                    <span class="text-muted fst-italic">Đang ẩn / tạm ngừng</span>
+                                    <span class="text-muted fst-italic">Đã gỡ / Kết thúc</span>
                                 }
                             </td>
                         </tr>

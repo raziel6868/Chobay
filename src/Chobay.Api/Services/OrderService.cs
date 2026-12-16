@@ -77,8 +77,8 @@ public class OrderService(
             throw new DomainException("payment.idempotency_key_required", "Thiếu header Idempotency-Key");
 
         var key = idempotencyKey.Trim();
-        var order = await orders.FindByIdAndBuyerAsync(id, buyerId);
-        if (order is null) return null;
+        var order = await orders.FindByIdWithItemsAsync(id);
+        if (order is null || order.BuyerId != buyerId) return null;
 
         // Idempotency: nếu đã xử lý với cùng Idempotency-Key cho đơn này → trả lại kết quả cũ.
         var existing = await payments.FindByIdempotencyKeyAsync(key);
@@ -91,6 +91,24 @@ public class OrderService(
 
         var now = clock.GetUtcNow().UtcDateTime;
         await using var tx = await orders.BeginTransactionAsync();
+
+        // Chặn thanh toán nếu đơn đã quá hạn 15 phút; huỷ nguyên tử + hoàn kho ngay để tránh cạnh tranh với background job.
+        if (PaymentExpiryPolicy.IsExpired(order, now, PaymentExpiryPolicy.DefaultWindow))
+        {
+            var cancelled = await orders.TryCancelPendingAtomicAsync(order.Id, "Quá hạn thanh toán 15 phút", now);
+            if (cancelled)
+            {
+                foreach (var item in order.Items)
+                    await listings.RestockAtomicAsync(item.ListingId, item.Quantity);
+                await tx.CommitAsync();
+            }
+            else
+            {
+                await tx.RollbackAsync();
+            }
+
+            throw new DomainException("payment.order_expired", "Đơn hàng đã quá hạn thanh toán 15 phút và đã được huỷ tự động");
+        }
 
         // Server tự dùng order.Total, KHÔNG nhận số tiền từ client.
         PaymentRules.EnsurePayable(order, order.Total);

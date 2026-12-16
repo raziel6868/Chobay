@@ -20,5 +20,6 @@ public interface IOrderRepository
     Task<Dictionary<OrderStatus, int>> GetStatusCountsAsync();
     Task AddRangeAsync(IEnumerable<Order> orders);
     Task<IDbContextTransaction> BeginTransactionAsync(CancellationToken ct = default);
+    Task<bool> TryCancelPendingAtomicAsync(int orderId, string reason, DateTime cancelledAtUtc, CancellationToken ct = default);
     Task SaveChangesAsync(CancellationToken ct = default);
 }

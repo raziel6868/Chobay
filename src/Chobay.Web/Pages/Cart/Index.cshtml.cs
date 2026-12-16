@@ -11,8 +11,12 @@ public class IndexModel(ChobayApiClient api) : PageModel
     public List<AddressDto> Addresses { get; set; } = [];
     public string? Error { get; set; }
 
+    [BindProperty(SupportsGet = true)] public int? BuyNow { get; set; }
     [BindProperty] public int SelectedAddressId { get; set; }
     [BindProperty] public NewAddressInput NewAddress { get; set; } = new();
+
+    public CartLineDto? BuyNowLine { get; private set; }
+    public string? BuyNowSellerName { get; private set; }
 
     public class NewAddressInput
     {
@@ -70,7 +74,28 @@ public class IndexModel(ChobayApiClient api) : PageModel
             return Page();
         }
         TempData["Flash"] = "Đã thêm địa chỉ giao hàng mới.";
-        return RedirectToPage();
+        return RedirectToPage(new { buyNow = BuyNow });
+    }
+
+    public async Task<IActionResult> OnPostCheckoutBuyNowAsync(int listingId)
+    {
+        if (SelectedAddressId <= 0)
+        {
+            Error = "Vui lòng chọn địa chỉ giao hàng.";
+            await LoadAsync();
+            return Page();
+        }
+
+        var res = await api.CheckoutAsync(SelectedAddressId, [listingId]);
+        if (!res.Ok)
+        {
+            Error = res.Error;
+            await LoadAsync();
+            return Page();
+        }
+
+        TempData["Flash"] = "Đặt hàng thành công đơn mua ngay! Vui lòng thanh toán trong vòng 15 phút.";
+        return RedirectToPage("/Orders/Index");
     }
 
     public async Task<IActionResult> OnPostCheckoutAsync()
@@ -102,6 +127,21 @@ public class IndexModel(ChobayApiClient api) : PageModel
             Cart = cartRes.Data;
         else if (!cartRes.Ok)
             Error ??= cartRes.Error;
+
+        var totalDistinctLines = Cart.Groups.Sum(g => g.Items.Count);
+        if (BuyNow.HasValue && totalDistinctLines > 1)
+        {
+            foreach (var g in Cart.Groups)
+            {
+                var found = g.Items.FirstOrDefault(i => i.ListingId == BuyNow.Value);
+                if (found is not null)
+                {
+                    BuyNowLine = found;
+                    BuyNowSellerName = g.SellerName;
+                    break;
+                }
+            }
+        }
 
         var addrRes = await api.GetAddressesAsync();
         if (addrRes.Ok && addrRes.Data is not null)

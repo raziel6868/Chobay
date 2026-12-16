@@ -177,8 +177,8 @@ public class ChobayApiClient(HttpClient http)
     public Task<ApiResult<object>> RemoveCartItemAsync(int listingId)
         => DeleteAsync<object>($"api/cart/items/{listingId}");
 
-    public Task<ApiResult<List<CheckoutOrderDto>>> CheckoutAsync(int addressId)
-        => PostAsync<List<CheckoutOrderDto>>("api/checkout", new { addressId });
+    public Task<ApiResult<List<CheckoutOrderDto>>> CheckoutAsync(int addressId, List<int>? listingIds = null)
+        => PostAsync<List<CheckoutOrderDto>>("api/checkout", new { addressId, listingIds });
 
     public Task<ApiResult<PayResponse>> PayOrderAsync(int orderId, string method, string idempotencyKey)
         => PostAsync<PayResponse>($"api/orders/{orderId}/pay", new { method },

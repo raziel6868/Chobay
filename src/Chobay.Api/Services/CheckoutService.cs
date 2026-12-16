@@ -30,6 +30,15 @@ public class CheckoutService(
         if (cartItems.Count == 0)
             throw new DomainException("cart.empty", "Giỏ hàng trống");
 
+        HashSet<int>? selectedIds = null;
+        if (req.ListingIds is { Count: > 0 })
+        {
+            selectedIds = req.ListingIds.ToHashSet();
+            cartItems = cartItems.Where(c => selectedIds.Contains(c.ListingId)).ToList();
+            if (cartItems.Count == 0)
+                throw new DomainException("cart.empty", "Không tìm thấy sản phẩm đã chọn trong giỏ hàng");
+        }
+
         var listingList = await listings.GetByIdsWithDetailsAsync(cartItems.Select(c => c.ListingId));
         var listingMap = listingList.ToDictionary(l => l.Id);
 
@@ -79,7 +88,11 @@ public class CheckoutService(
         await orders.AddRangeAsync(createdOrders);
         await orders.SaveChangesAsync();
 
-        await cart.ClearBuyerCartAsync(buyerId);
+        if (selectedIds is not null)
+            await cart.RemoveItemsAsync(buyerId, selectedIds);
+        else
+            await cart.ClearBuyerCartAsync(buyerId);
+
         await tx.CommitAsync();
 
         return createdOrders.Select(o => new CheckoutOrderDto(o.Id, o.SellerId, o.Total)).ToList();

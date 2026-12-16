@@ -358,6 +358,7 @@ else if (Model.Tab == "orders")
                 </label>
                 <select name="OrderStatusFilter" class="form-select form-select-sm" style="width: 220px;" onchange="this.form.submit()">
                     <option value="">Tất cả đơn hàng</option>
+                    <option value="PendingPayment" selected="@(Model.OrderStatusFilter == "PendingPayment")">Chờ thanh toán</option>
                     <option value="Paid" selected="@(Model.OrderStatusFilter == "Paid")">Đã thanh toán (Chờ giao)</option>
                     <option value="Shipped" selected="@(Model.OrderStatusFilter == "Shipped")">Đang vận chuyển</option>
                     <option value="Delivered" selected="@(Model.OrderStatusFilter == "Delivered")">Đã giao</option>
@@ -424,6 +425,12 @@ else if (Model.Tab == "orders")
                                 <a class="btn btn-sm btn-outline-secondary" asp-page="/Orders/Detail" asp-route-id="@o.Id">
                                     <i class="bi bi-eye me-1"></i>Chi tiết
                                 </a>
+                                @if (o.Status == "Delivered" || o.Status == "Completed")
+                                {
+                                    <a class="btn btn-sm btn-outline-primary" asp-page="/Orders/Detail" asp-route-id="@o.Id">
+                                        <i class="bi bi-star me-1"></i>Đánh giá người mua
+                                    </a>
+                                }
                                 @if (o.Status == "Paid")
                                 {
                                     <form method="post" asp-page-handler="ShipOrder" class="d-flex flex-wrap gap-1 align-items-center">

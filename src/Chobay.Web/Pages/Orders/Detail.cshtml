@@ -325,7 +325,6 @@ else
                         <div class="d-flex gap-2">
                             <select name="method" class="form-select form-select-sm">
                                 <option value="ChobayPay">Ví ChobayPay</option>
-                                <option value="CashOnDelivery">Thanh toán khi nhận hàng (COD)</option>
                             </select>
                             <button type="submit" class="btn btn-sm btn-primary text-nowrap" data-disable-on-submit data-loading-text="Đang xử lý...">
                                 <i class="bi bi-credit-card me-1"></i>Thanh toán
@@ -363,6 +362,20 @@ else
                         <div class="d-flex gap-2">
                             <input type="text" name="reason" value="Hết hàng" class="form-control form-control-sm" placeholder="Lý do huỷ đơn..." required />
                             <button type="submit" class="btn btn-sm btn-outline-danger text-nowrap">Huỷ đơn</button>
+                        </div>
+                    </form>
+                }
+                else if (o.Status == "Paid" && !isSeller && Model.CanResolveDisputes)
+                {
+                    <div class="alert alert-info py-2 px-3 mb-3">
+                        <i class="bi bi-shield-check me-1"></i>
+                        Quyền Hỗ trợ &amp; Khiếu nại: có thể huỷ đơn đã thanh toán và hoàn tồn kho khi xử lý tranh chấp trước khi giao hàng.
+                    </div>
+                    <form method="post" asp-page-handler="Cancel" asp-route-id="@o.Id">
+                        <label class="form-label fw-semibold text-danger">Phân xử khiếu nại — Huỷ đơn &amp; hoàn kho</label>
+                        <div class="d-flex gap-2">
+                            <input type="text" name="reason" class="form-control form-control-sm" placeholder="Nhập lý do phân xử khiếu nại..." required />
+                            <button type="submit" class="btn btn-sm btn-danger text-nowrap">Huỷ đơn &amp; Hoàn kho</button>
                         </div>
                     </form>
                 }

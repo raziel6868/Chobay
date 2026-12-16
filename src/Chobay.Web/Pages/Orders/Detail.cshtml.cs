@@ -10,6 +10,8 @@ public class DetailModel(ChobayApiClient api) : PageModel
     public OrderDetailDto? Order { get; set; }
     public string? Error { get; set; }
     public int CurrentUserId => int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : 0;
+    public int PermissionMask => int.TryParse(User.FindFirstValue(WebClaims.Permissions), out var p) ? p : 0;
+    public bool CanResolveDisputes => (PermissionMask & 16) == 16;
 
     [BindProperty] public string Rating { get; set; } = "Positive";
     [BindProperty] public string? Comment { get; set; }

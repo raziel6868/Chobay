@@ -31,6 +31,15 @@ public class CartRepository(ChobayDbContext db) : ICartRepository
         return deleted > 0;
     }
 
+    public async Task RemoveItemsAsync(int buyerId, IEnumerable<int> listingIds)
+    {
+        var ids = listingIds.Distinct().ToList();
+        if (ids.Count == 0) return;
+        await db.CartItems
+            .Where(c => c.BuyerId == buyerId && ids.Contains(c.ListingId))
+            .ExecuteDeleteAsync();
+    }
+
     public Task ClearBuyerCartAsync(int buyerId)
         => db.CartItems
             .Where(c => c.BuyerId == buyerId)

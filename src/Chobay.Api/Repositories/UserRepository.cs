@@ -15,6 +15,13 @@ public class UserRepository(ChobayDbContext db) : IUserRepository
     public Task<bool> EmailExistsAsync(string normalizedEmail)
         => db.Users.AnyAsync(u => u.Email == normalizedEmail);
 
+    public Task<bool> IsLockedAsync(int id, CancellationToken ct = default)
+        => db.Users
+            .AsNoTracking()
+            .Where(u => u.Id == id)
+            .Select(u => u.IsLocked)
+            .SingleOrDefaultAsync(ct);
+
     public async Task<Dictionary<int, string>> GetDisplayNamesAsync(IEnumerable<int> userIds)
     {
         var ids = userIds.Distinct().ToList();

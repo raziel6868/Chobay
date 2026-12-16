@@ -1,3 +1,5 @@
+using Chobay.Api.Auth;
+using Chobay.Api.Repositories;
 using Chobay.Domain.Common;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
@@ -39,6 +41,38 @@ public class DomainExceptionMiddleware(RequestDelegate next)
 }
 
 /// <summary>
+/// Chặn ngay các JWT còn hạn của tài khoản vừa bị Admin khoá (IsLocked = true) trước khi đi vào Authorization/Controllers.
+/// </summary>
+public class LockedUserMiddleware(RequestDelegate next)
+{
+    public async Task InvokeAsync(HttpContext http)
+    {
+        if (http.User.Identity?.IsAuthenticated == true)
+        {
+            var users = http.RequestServices.GetRequiredService<IUserRepository>();
+            if (await users.IsLockedAsync(http.User.GetUserId(), http.RequestAborted))
+            {
+                http.Response.StatusCode = StatusCodes.Status403Forbidden;
+                var problemDetails = http.RequestServices.GetRequiredService<IProblemDetailsService>();
+                await problemDetails.TryWriteAsync(new ProblemDetailsContext
+                {
+                    HttpContext = http,
+                    ProblemDetails = new ProblemDetails
+                    {
+                        Status = StatusCodes.Status403Forbidden,
+                        Title = "Tài khoản đã bị khoá",
+                        Extensions = { ["code"] = "auth.locked" },
+                    },
+                });
+                return;
+            }
+        }
+
+        await next(http);
+    }
+}
+
+/// <summary>
 /// Chuyển exception thành ProblemDetails thống nhất (RFC 9457), phân biệt rõ lỗi client (4xx) và lỗi server (5xx):
 ///   DomainException       → 4xx, kèm "code" để client/test biết chính xác lý do
 ///   NotImplementedException → 501, thông báo chức năng chưa được triển khai
@@ -69,7 +103,7 @@ public class ChobayExceptionHandler(IProblemDetailsService problemDetails, ILogg
         _ when code.EndsWith(".not_found") => StatusCodes.Status404NotFound,
         _ when code.EndsWith(".forbidden") || code == "seller.not_verified" => StatusCodes.Status403Forbidden,
         _ when code.EndsWith(".invalid_transition") || code.EndsWith(".insufficient") || code.Contains("duplicate")
-               || code.EndsWith(".not_active") || code.EndsWith("not_payable") => StatusCodes.Status409Conflict,
+               || code.EndsWith(".not_active") || code.EndsWith("not_payable") || code.EndsWith(".order_expired") => StatusCodes.Status409Conflict,
         _ => StatusCodes.Status400BadRequest,
     };
 }

@@ -69,8 +69,8 @@ public class DetailModel(ChobayApiClient api) : PageModel
 
         if (goToCart)
         {
-            TempData["Flash"] = "Đã thêm sản phẩm vào giỏ hàng — mời bạn chọn địa chỉ và đặt hàng.";
-            return RedirectToPage("/Cart/Index");
+            TempData["Flash"] = "Đã thêm sản phẩm vào giỏ hàng — mời bạn chọn địa chỉ và đặt hàng ngay.";
+            return RedirectToPage("/Cart/Index", new { buyNow = id });
         }
 
         TempData["Flash"] = $"Đã thêm {Quantity} sản phẩm vào giỏ hàng.";

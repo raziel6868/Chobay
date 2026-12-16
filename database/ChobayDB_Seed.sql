@@ -481,7 +481,7 @@ BEGIN TRY
     SELECT
         o.[Id],
         o.[Total],
-        CASE WHEN o.[Id] IN (4, 9, 13, 16, 20) THEN 1 ELSE 0 END,
+        0,
         0,
         CONCAT(N'cbp-order-', RIGHT(CONCAT(N'000000', o.[Id]), 6)),
         CONCAT(N'CBP-',       RIGHT(CONCAT(N'000000', o.[Id]), 6)),

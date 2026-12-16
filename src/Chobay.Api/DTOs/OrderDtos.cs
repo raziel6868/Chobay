@@ -48,7 +48,7 @@ public record AddToCartRequest(int ListingId, int Quantity);
 
 public record UpdateCartItemRequest(int Quantity);
 
-public record CheckoutRequest(int AddressId);
+public record CheckoutRequest(int AddressId, List<int>? ListingIds = null);
 
 public record CheckoutOrderDto(int OrderId, int SellerId, decimal Total);
 

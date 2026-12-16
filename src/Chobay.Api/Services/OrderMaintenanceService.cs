@@ -32,14 +32,18 @@ public class OrderMaintenanceService(
                 continue;
 
             await using var tx = await orders.BeginTransactionAsync(ct);
-            order.Cancel(Actor.System, "Quá hạn thanh toán 15 phút", now);
+            var cancelled = await orders.TryCancelPendingAtomicAsync(order.Id, "Quá hạn thanh toán 15 phút", now, ct);
+            if (!cancelled)
+            {
+                await tx.RollbackAsync(ct);
+                continue;
+            }
 
             foreach (var item in order.Items)
             {
                 await listings.RestockAtomicAsync(item.ListingId, item.Quantity, ct);
             }
 
-            await orders.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);
             count++;
         }

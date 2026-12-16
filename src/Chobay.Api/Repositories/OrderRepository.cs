@@ -110,6 +110,17 @@ public class OrderRepository(ChobayDbContext db) : IOrderRepository
     public Task<IDbContextTransaction> BeginTransactionAsync(CancellationToken ct = default)
         => db.Database.BeginTransactionAsync(ct);
 
+    public async Task<bool> TryCancelPendingAtomicAsync(int orderId, string reason, DateTime cancelledAtUtc, CancellationToken ct = default)
+    {
+        var affected = await db.Orders
+            .Where(o => o.Id == orderId && o.Status == OrderStatus.PendingPayment)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(o => o.Status, OrderStatus.Cancelled)
+                .SetProperty(o => o.CancelReason, reason)
+                .SetProperty(o => o.CancelledAtUtc, cancelledAtUtc), ct);
+        return affected > 0;
+    }
+
     public Task SaveChangesAsync(CancellationToken ct = default)
         => db.SaveChangesAsync(ct);
 }

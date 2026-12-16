@@ -109,8 +109,12 @@ public class AdminService(
         var listing = await listings.FindByIdAsync(id);
         if (listing is null) return false;
 
-        // Ẩn tin vi phạm bằng cách chuyển tồn kho sang trạng thái tạm ngừng (lật bit âm).
-        listing.Stock = listing.Stock.Pause();
+        // Ẩn / gỡ tin vi phạm vĩnh viễn: đưa về Ended (đồng thời lật bit âm) để người bán không thể mở bán lại.
+        if (listing.Status != ListingStatus.Ended)
+            listing.End();
+        else
+            listing.Stock = listing.Stock.Pause();
+
         await listings.SaveChangesAsync();
         return true;
     }
