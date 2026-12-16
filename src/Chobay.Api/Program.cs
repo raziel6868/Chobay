@@ -2,14 +2,20 @@ using System.Text;
 using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
 using Chobay.Api.Auth;
+using Chobay.Api.Controllers;
 using Chobay.Api.Data;
 using Chobay.Api.Infrastructure;
+using Chobay.Api.Services;
 using Chobay.Domain.Users;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.OData;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
+using Microsoft.OData.Edm;
+using Microsoft.OData.ModelBuilder;
 
 var builder = WebApplication.CreateBuilder(args);
 var config = builder.Configuration;
@@ -39,11 +45,17 @@ builder.Services
         };
     });
 builder.Services.AddAuthorization();
-// TODO Người 3 (BR-ADM-01): đăng ký policy kiểm tra bitmask, vd [HasPermission(AdminPermission.ManageUsers)].
+builder.Services.AddSingleton<IAuthorizationPolicyProvider, PermissionPolicyProvider>();
+builder.Services.AddSingleton<IAuthorizationHandler, PermissionAuthorizationHandler>();
 
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<TokenService>();
 builder.Services.AddScoped<IPasswordHasher<User>, PasswordHasher<User>>();
+builder.Services.AddScoped<OrderMaintenanceService>();
+if (!builder.Environment.IsEnvironment("Testing"))
+{
+    builder.Services.AddHostedService<OrderMaintenanceBackgroundService>();
+}
 
 // ---------------------------------------------------------------- Rate limiting (chống dò mật khẩu)
 builder.Services.AddRateLimiter(o =>
@@ -58,10 +70,18 @@ builder.Services.AddRateLimiter(o =>
         }));
 });
 
-// ---------------------------------------------------------------- MVC, lỗi, OpenAPI
-builder.Services.AddControllers()
+// ---------------------------------------------------------------- MVC, OData, CSV, lỗi, OpenAPI
+builder.Services
+    .AddControllers(o => o.OutputFormatters.Add(new CsvSalesReportOutputFormatter()))
     // Enum ra/vào JSON dạng chữ ("Paid", "MockPayPal") cho dễ đọc thay vì số.
-    .AddJsonOptions(o => o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+    .AddJsonOptions(o => o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()))
+    .AddOData(opt => opt
+        .Select()
+        .Filter()
+        .OrderBy()
+        .Count()
+        .SetMaxTop(50)
+        .AddRouteComponents("odata", BuildODataModel()));
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<ChobayExceptionHandler>();
 builder.Services.AddOpenApi();
@@ -97,6 +117,13 @@ static string BuildConnectionString(IConfiguration config)
         Password = config["DB_PASS"] ?? throw new InvalidOperationException("Thiếu biến môi trường DB_PASS"),
         TrustServerCertificate = true,
     }.ConnectionString;
+}
+
+static IEdmModel BuildODataModel()
+{
+    var odata = new ODataConventionModelBuilder();
+    odata.EntitySet<ListingODataDto>("Listings");
+    return odata.GetEdmModel();
 }
 
 /// <summary>Cho phép WebApplicationFactory&lt;Program&gt; trong project test truy cập.</summary>
