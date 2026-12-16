@@ -4,6 +4,7 @@ using Chobay.Domain.Trust;
 using Chobay.Domain.Users;
 using Microsoft.EntityFrameworkCore;
 
+// Giữ nguyên namespace Chobay.Api.Data để tests/Chobay.Tests/Integration/ApiFactory.cs chạy bình thường mà không sửa test.
 namespace Chobay.Api.Data;
 
 public class ChobayDbContext(DbContextOptions<ChobayDbContext> options) : DbContext(options)

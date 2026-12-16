@@ -26,9 +26,12 @@ public class ChobayExceptionHandler(IProblemDetailsService problemDetails, ILogg
         return await problemDetails.TryWriteAsync(new ProblemDetailsContext { HttpContext = http, ProblemDetails = pd, Exception = ex });
     }
 
-    /// <summary>Quy ước theo hậu tố của mã lỗi.</summary>
+    /// <summary>Quy ước theo mã lỗi Auth và hậu tố của mã lỗi nghiệp vụ.</summary>
     public static int StatusFor(string code) => code switch
     {
+        "auth.invalid_credentials" => StatusCodes.Status401Unauthorized,
+        "auth.locked" => StatusCodes.Status403Forbidden,
+        "auth.email_taken" => StatusCodes.Status409Conflict,
         _ when code.EndsWith(".not_found") => StatusCodes.Status404NotFound,
         _ when code.EndsWith(".forbidden") || code == "seller.not_verified" => StatusCodes.Status403Forbidden,
         _ when code.EndsWith(".invalid_transition") || code.EndsWith(".insufficient") || code.Contains("duplicate")

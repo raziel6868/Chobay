@@ -5,7 +5,9 @@ using Chobay.Domain.Trust;
 using Chobay.Domain.Users;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
+// Giữ nguyên namespace Chobay.Api.Data để tests/Chobay.Tests/Integration/ApiFactory.cs chạy bình thường mà không sửa test.
 namespace Chobay.Api.Data;
 
 /// <summary>
@@ -22,6 +24,15 @@ public static class DbSeeder
         using var scope = services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ChobayDbContext>();
         await db.Database.MigrateAsync();
+        var now = scope.ServiceProvider.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime;
+        await SeedAsync(db, now);
+    }
+
+    /// <summary>Seed dữ liệu mẫu nếu DB chưa có dữ liệu (dùng cho mô hình DB-First, không gọi MigrateAsync).</summary>
+    public static async Task SeedIfEmptyAsync(IServiceProvider services)
+    {
+        using var scope = services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ChobayDbContext>();
         var now = scope.ServiceProvider.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime;
         await SeedAsync(db, now);
     }

@@ -7,24 +7,43 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace Chobay.Api.Auth;
 
+public class JwtClaimNames
+{
+    public string UserId { get; set; } = JwtRegisteredClaimNames.Sub;
+    public string Email { get; set; } = JwtRegisteredClaimNames.Email;
+    public string Name { get; set; } = "name";
+    public string Permissions { get; set; } = "perm";
+    public string SellerVerified { get; set; } = "seller_verified";
+}
+
 public class JwtOptions
 {
     public string Issuer { get; set; } = "chobay-api";
     public string Audience { get; set; } = "chobay-web";
-    /// <summary>KHÔNG ghi trong appsettings. Đặt bằng: dotnet user-secrets set "Jwt:Key" "..." (xem README).</summary>
+    /// <summary>Key ký JWT (>= 32 ký tự). Có thể cấu hình trong appsettings.json hoặc user-secrets cho production.</summary>
     public string Key { get; set; } = "";
     public int AccessTokenMinutes { get; set; } = 60;
+    public JwtClaimNames Claims { get; set; } = new();
 }
 
-/// <summary>Tên các claim tự định nghĩa trong JWT.</summary>
+/// <summary>Tên các claim tự định nghĩa trong JWT, nạp từ cấu hình Jwt:Claims trong appsettings.json.</summary>
 public static class ChobayClaims
 {
-    public const string UserId = JwtRegisteredClaimNames.Sub;
-    public const string Email = JwtRegisteredClaimNames.Email;
-    public const string Name = "name";
+    public static string UserId { get; private set; } = JwtRegisteredClaimNames.Sub;
+    public static string Email { get; private set; } = JwtRegisteredClaimNames.Email;
+    public static string Name { get; private set; } = "name";
     /// <summary>Bitmask quyền admin (int). 0 = người dùng thường.</summary>
-    public const string Permissions = "perm";
-    public const string SellerVerified = "seller_verified";
+    public static string Permissions { get; private set; } = "perm";
+    public static string SellerVerified { get; private set; } = "seller_verified";
+
+    public static void Configure(JwtClaimNames claims)
+    {
+        if (!string.IsNullOrWhiteSpace(claims.UserId)) UserId = claims.UserId;
+        if (!string.IsNullOrWhiteSpace(claims.Email)) Email = claims.Email;
+        if (!string.IsNullOrWhiteSpace(claims.Name)) Name = claims.Name;
+        if (!string.IsNullOrWhiteSpace(claims.Permissions)) Permissions = claims.Permissions;
+        if (!string.IsNullOrWhiteSpace(claims.SellerVerified)) SellerVerified = claims.SellerVerified;
+    }
 }
 
 public record AccessToken(string Token, DateTime ExpiresAtUtc);

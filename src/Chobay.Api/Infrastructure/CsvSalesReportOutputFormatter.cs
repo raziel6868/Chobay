@@ -1,19 +1,10 @@
 using System.Globalization;
 using System.Text;
-using Chobay.Domain.Orders;
+using Chobay.BLL.DTOs;
 using Microsoft.AspNetCore.Mvc.Formatters;
 using Microsoft.Net.Http.Headers;
 
 namespace Chobay.Api.Infrastructure;
-
-public record SalesReportRow(
-    int OrderId,
-    DateTime CreatedAtUtc,
-    OrderStatus Status,
-    decimal Subtotal,
-    decimal ShippingFee,
-    decimal Total,
-    int ItemCount);
 
 /// <summary>
 /// Custom OutputFormatter (PRN232 Ch3 Content Negotiation):

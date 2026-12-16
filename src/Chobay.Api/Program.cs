@@ -2,10 +2,12 @@ using System.Text;
 using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
 using Chobay.Api.Auth;
-using Chobay.Api.Controllers;
 using Chobay.Api.Data;
 using Chobay.Api.Infrastructure;
 using Chobay.Api.Services;
+using Chobay.BLL.Services;
+using Chobay.DAL.Models;
+using Chobay.DAL.Repositories;
 using Chobay.Domain.Users;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
@@ -20,15 +22,15 @@ using Microsoft.OData.ModelBuilder;
 var builder = WebApplication.CreateBuilder(args);
 var config = builder.Configuration;
 
-// ---------------------------------------------------------------- Database
-// Chuỗi kết nối dựng từ biến môi trường DB_USER / DB_PASS (không ghi mật khẩu vào appsettings).
+// ---------------------------------------------------------------- Database (DB-First qua ConnectionStrings:MyCnn)
 builder.Services.AddDbContext<ChobayDbContext>(o => o.UseSqlServer(BuildConnectionString(config)));
 
 // ---------------------------------------------------------------- Auth (JWT)
 builder.Services.Configure<JwtOptions>(config.GetSection("Jwt"));
 var jwt = config.GetSection("Jwt").Get<JwtOptions>() ?? new JwtOptions();
 if (jwt.Key.Length < 32)
-    throw new InvalidOperationException("Thiếu Jwt:Key (>= 32 ký tự). Chạy scripts/setup-dev.ps1 hoặc xem README.");
+    throw new InvalidOperationException("Thiếu Jwt:Key (>= 32 ký tự). Cấu hình trong appsettings.json hoặc user-secrets.");
+ChobayClaims.Configure(jwt.Claims);
 
 builder.Services
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -40,7 +42,7 @@ builder.Services
             ValidIssuer = jwt.Issuer,
             ValidAudience = jwt.Audience,
             IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwt.Key)),
-            NameClaimType = ChobayClaims.Name,
+            NameClaimType = jwt.Claims.Name,
             ClockSkew = TimeSpan.FromSeconds(30),
         };
     });
@@ -51,7 +53,29 @@ builder.Services.AddSingleton<IAuthorizationHandler, PermissionAuthorizationHand
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<TokenService>();
 builder.Services.AddScoped<IPasswordHasher<User>, PasswordHasher<User>>();
-builder.Services.AddScoped<OrderMaintenanceService>();
+
+// ---- DAL (Repositories)
+builder.Services.AddScoped<IUserRepository, UserRepository>();
+builder.Services.AddScoped<ICategoryRepository, CategoryRepository>();
+builder.Services.AddScoped<IAddressRepository, AddressRepository>();
+builder.Services.AddScoped<IListingRepository, ListingRepository>();
+builder.Services.AddScoped<ICartRepository, CartRepository>();
+builder.Services.AddScoped<IOrderRepository, OrderRepository>();
+builder.Services.AddScoped<IPaymentRepository, PaymentRepository>();
+builder.Services.AddScoped<IFeedbackRepository, FeedbackRepository>();
+
+// ---- BLL (Services)
+builder.Services.AddScoped<IAuthService, AuthService>();
+builder.Services.AddScoped<ICategoryService, CategoryService>();
+builder.Services.AddScoped<IListingService, ListingService>();
+builder.Services.AddScoped<IAddressService, AddressService>();
+builder.Services.AddScoped<ICartService, CartService>();
+builder.Services.AddScoped<ICheckoutService, CheckoutService>();
+builder.Services.AddScoped<IOrderService, OrderService>();
+builder.Services.AddScoped<IFeedbackService, FeedbackService>();
+builder.Services.AddScoped<IOrderMaintenanceService, OrderMaintenanceService>();
+builder.Services.AddScoped<IAdminService, AdminService>();
+
 if (!builder.Environment.IsEnvironment("Testing"))
 {
     builder.Services.AddHostedService<OrderMaintenanceBackgroundService>();
@@ -93,7 +117,7 @@ app.UseStatusCodePages();
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi(); // /openapi/v1.json
-    await DbSeeder.MigrateAndSeedAsync(app.Services);
+    await DbSeeder.SeedIfEmptyAsync(app.Services);
 }
 
 app.UseHttpsRedirection();
@@ -106,17 +130,25 @@ app.Run();
 
 static string BuildConnectionString(IConfiguration config)
 {
-    var explicitCs = config.GetConnectionString("Chobay");
-    if (!string.IsNullOrWhiteSpace(explicitCs)) return explicitCs;
+    var rawCnn = config.GetConnectionString("MyCnn");
+    if (string.IsNullOrWhiteSpace(rawCnn))
+        throw new InvalidOperationException("Thiếu ConnectionStrings:MyCnn trong appsettings.json.");
 
-    return new SqlConnectionStringBuilder
+    var csb = new SqlConnectionStringBuilder(rawCnn);
+    if (!csb.IntegratedSecurity)
     {
-        DataSource = config["Db:Server"] ?? "localhost",
-        InitialCatalog = config["Db:Name"] ?? "ChobayDB",
-        UserID = config["DB_USER"] ?? throw new InvalidOperationException("Thiếu biến môi trường DB_USER"),
-        Password = config["DB_PASS"] ?? throw new InvalidOperationException("Thiếu biến môi trường DB_PASS"),
-        TrustServerCertificate = true,
-    }.ConnectionString;
+        if (string.IsNullOrWhiteSpace(csb.UserID) || csb.UserID == "YOUR_DB_USER")
+            csb.UserID = config["DB_USER"] ?? throw new InvalidOperationException("Chưa cấu hình User Id trong ConnectionStrings:MyCnn hoặc biến môi trường DB_USER.");
+        if (string.IsNullOrWhiteSpace(csb.Password) || csb.Password == "YOUR_DB_PASS")
+            csb.Password = config["DB_PASS"] ?? throw new InvalidOperationException("Chưa cấu hình Password trong ConnectionStrings:MyCnn hoặc biến môi trường DB_PASS.");
+    }
+
+    // Cho phép ApiFactory (project test) ghi đè Db:Name = "ChobayDB_Test".
+    var dbNameOverride = config["Db:Name"];
+    if (!string.IsNullOrWhiteSpace(dbNameOverride))
+        csb.InitialCatalog = dbNameOverride;
+
+    return csb.ConnectionString;
 }
 
 static IEdmModel BuildODataModel()
