@@ -112,6 +112,7 @@ builder.Services.AddOpenApi();
 var app = builder.Build();
 
 app.UseExceptionHandler();
+app.UseMiddleware<DomainExceptionMiddleware>();
 app.UseStatusCodePages();
 if (app.Environment.IsDevelopment())
 {

@@ -39,6 +39,12 @@ public class IndexModel(ChobayApiClient api) : PageModel
         if (catRes.Ok && catRes.Data is not null)
             Categories = catRes.Data;
 
+        if (MinPrice.HasValue && MaxPrice.HasValue && MinPrice > MaxPrice)
+        {
+            Error = "Giá tối thiểu không được lớn hơn giá tối đa.";
+            return;
+        }
+
         var filters = new List<string>();
         if (!string.IsNullOrWhiteSpace(Q))
         {

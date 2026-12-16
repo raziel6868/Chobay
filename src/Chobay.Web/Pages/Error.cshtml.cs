@@ -8,6 +8,9 @@ namespace Chobay.Web.Pages;
 [IgnoreAntiforgeryToken]
 public class ErrorModel : PageModel
 {
+    [BindProperty(SupportsGet = true, Name = "statusCode")]
+    public int? ErrorStatusCode { get; set; }
+
     public string? RequestId { get; set; }
 
     public bool ShowRequestId => !string.IsNullOrEmpty(RequestId);

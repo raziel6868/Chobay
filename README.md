@@ -47,19 +47,102 @@ src/Chobay.Api                   Web API (chứa 3 tầng tách biệt rõ theo 
   ├── Repositories/              Repository Layer: truy vấn SQL Server qua ChobayDbContext (atomic stock update, OData projection)
   ├── DTOs/                      Request/Response DTO & ListingODataDto
   ├── Data/                      ChobayDbContext, DbSeeder & Migrations (dùng cho test ChobayDB_Test)
-  └── Auth/ & Infrastructure/    JWT bitmask authorization, ProblemDetails exception handler, CSV OutputFormatter
+  └── Auth/ & Infrastructure/    JWT bitmask authorization, DomainExceptionMiddleware & ChobayExceptionHandler (ProblemDetails), CSV OutputFormatter
 src/Chobay.Web                   Client UI: Razor Pages gọi API qua Services/ChobayApiClient, lưu JWT trong cookie HttpOnly (không truy cập DB)
 tests/Chobay.Tests               Slice1_Seller / Slice2_Buyer / Slice3_PostSale (unit) + Integration (API + SQL Server thật ChobayDB_Test)
 ```
 
 **Luồng phụ thuộc giữa các tầng:**
-- `Chobay.Web` → HTTP (`ChobayApiClient`) → `Controller Layer` → `Service Layer` → `Repository Layer` → `ChobayDbContext` → SQL Server (`ChobayDB`).
-- `Chobay.Domain` nằm ở lõi, được `Services`, `Repositories`, `Data` và unit test sử dụng trực tiếp.
+- `Chobay.Web` → HTTP (`ChobayApiClient` + `BearerTokenHandler`) → `Controller Layer` → `Service Layer` → `Repository Layer` → `ChobayDbContext` → SQL Server (`ChobayDB`).
+- `Chobay.Domain` nằm ở lõi, được `Services`, `Repositories`, `Data`, `Auth`, `Infrastructure` và unit test sử dụng trực tiếp.
+
+**Sơ đồ kiến trúc chi tiết (Repository & 3-Layer Flow):**
+
+```mermaid
+flowchart TB
+    subgraph sg_web["src/Chobay.Web (Razor Pages Client UI)"]
+        web_account["Pages/Account/<br/>Login, Register, Logout, AccessDenied"]
+        web_listings["Pages/Listings & Index<br/>Index, Listings/Index, Listings/Detail, Terms"]
+        web_cart_orders["Pages/Cart & Orders<br/>Cart/Index, Orders/Index, Orders/Detail"]
+        web_seller["Pages/Seller/<br/>Seller/Index"]
+        web_admin["Pages/Admin/<br/>Admin/Index"]
+        web_shared["Pages/Shared/<br/>_Layout, _ValidationScriptsPartial"]
+        web_wwwroot["wwwroot/<br/>css/site.css, js/site.js, images/products/"]
+        web_services["Services/<br/>ChobayApiClient + BearerTokenHandler + ApiDtos"]
+    end
+
+    subgraph sg_api["src/Chobay.Api (ASP.NET Core Web API - 3 Layers)"]
+        api_auth["Auth/<br/>TokenService + PermissionAuthorization"]
+        api_infra["Infrastructure/<br/>DomainExceptionMiddleware, ChobayExceptionHandler,<br/>CsvSalesReportOutputFormatter"]
+        api_ctrl["Controllers/<br/>9 REST & OData Controllers"]
+        api_dtos["DTOs/<br/>AuthDtos, CatalogDtos, ListingODataDto, OrderDtos, AdminDtos"]
+        api_svc["Services/<br/>10 Business Services + OrderMaintenanceBackgroundService"]
+        api_repo["Repositories/<br/>8 IRepository Interfaces & Implementations"]
+        api_data["Data/<br/>ChobayDbContext + DbSeeder + Migrations"]
+    end
+
+    subgraph sg_domain["src/Chobay.Domain (Pure Domain Core)"]
+        dom_users["Users/<br/>User"]
+        dom_listings["Listings/<br/>Listing, ListingPrice, StockLevel"]
+        dom_orders["Orders/<br/>Order, OrderStateMachine, Checkout"]
+        dom_trust["Trust/<br/>Feedback"]
+        dom_admin["Admin/<br/>AdminPermission"]
+        dom_common["Common/<br/>DomainException"]
+    end
+
+    subgraph sg_db["database/ & SQL Server"]
+        db_scripts["database/<br/>ChobayDB.sql & ChobayDB_Seed.sql"]
+        db_main[("SQL Server<br/>ChobayDB (11 Tables)")]
+    end
+
+    subgraph sg_tests["tests/Chobay.Tests (xUnit + WebApplicationFactory)"]
+        test_s1["Slice1_Seller/<br/>ListingTests, PriceScheduleTests, StockLevelTests"]
+        test_s2["Slice2_Buyer/<br/>CheckoutCalculatorTests, OrderPaymentTests"]
+        test_s3["Slice3_PostSale/<br/>FeedbackTests, FulfilmentTests, PermissionsTests"]
+        test_int["Integration/<br/>ApiFactory, AuthApiTests, Slice1ApiTests, Slice2ApiTests, Slice3ApiTests"]
+        db_test[("SQL Server<br/>ChobayDB_Test")]
+    end
+
+    web_account --> web_services
+    web_listings --> web_services
+    web_cart_orders --> web_services
+    web_seller --> web_services
+    web_admin --> web_services
+    web_shared --> web_services
+    web_shared -.->|"Static Assets"| web_wwwroot
+    web_services -->|"HTTPS + Bearer JWT"| api_ctrl
+
+    api_auth -->|"JWT & Permission Policy"| api_ctrl
+    api_infra -->|"Middleware, ProblemDetails & CSV"| api_ctrl
+    api_ctrl -->|"Request / Response DTOs"| api_dtos
+    api_ctrl -->|"DI Service Interfaces"| api_svc
+    api_svc -->|"IRepository + Domain Rules"| api_repo
+    api_repo -->|"EF Core + Atomic SQL"| api_data
+    api_data -->|"EF Core SQL Server"| db_main
+
+    api_auth -->|"Bitmask Flags"| dom_admin
+    api_infra -->|"Maps Error Code"| dom_common
+    api_svc -->|"Listing & Stock Rules"| dom_listings
+    api_svc -->|"OrderStateMachine & Checkout"| dom_orders
+    api_svc -->|"Feedback & Trust Rules"| dom_trust
+    api_svc -->|"User & DomainException"| dom_users
+    api_data -->|"DbSet Entity Mapping"| dom_users
+
+    db_scripts -->|"T-SQL DB-First"| db_main
+
+    test_s1 -->|"Unit Tests"| dom_listings
+    test_s2 -->|"Unit Tests"| dom_orders
+    test_s3 -->|"Unit Tests"| dom_trust
+    test_s3 -->|"Unit Tests"| dom_admin
+    test_int -->|"WebApplicationFactory HTTP"| api_ctrl
+    test_int -->|"MigrateAsync + DbSeeder"| api_data
+    test_int -->|"Integration DB (ChobayDB_Test)"| db_test
+```
 
 **Hạ tầng dùng chung:**
 - DB-First qua [`database/ChobayDB.sql`](database/ChobayDB.sql) và dữ liệu mẫu thuần SQL qua [`database/ChobayDB_Seed.sql`](database/ChobayDB_Seed.sql) (mật khẩu hash PBKDF2 chuẩn ASP.NET Core Identity).
 - Đăng ký / đăng nhập (JWT đọc cấu hình `Jwt` + `Jwt:Claims` từ `appsettings.json`, rate limit đăng nhập).
-- ProblemDetails có mã lỗi `code`; ngoại lệ nghiệp vụ `DomainException` được map sang HTTP status code tương ứng.
+- `DomainExceptionMiddleware` & `ChobayExceptionHandler` chuẩn hoá lỗi về `ProblemDetails` có mã `code`; ngoại lệ nghiệp vụ `DomainException` được map sang HTTP status code tương ứng.
 - Layout, các trang Razor cho Buyer / Seller / Admin, `HttpClient` tự gắn Bearer token.
 
 ## 3. Phân công theo lát dọc

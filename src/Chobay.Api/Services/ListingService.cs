@@ -13,7 +13,7 @@ public interface IListingService
     Task<bool> ResumeAsync(int id, int sellerId);
     Task<bool> EndAsync(int id, int sellerId);
     Task<bool> ChangePriceAsync(int id, int sellerId, ChangePriceRequest req);
-    Task<ListingDetailDto?> GetDetailAsync(int id, int? callerId);
+    Task<ListingDetailDto?> GetDetailAsync(int id, int? callerId, bool canModerate = false);
     Task<List<SellerListingDto>> GetSellerListingsAsync(int sellerId);
     IQueryable<ListingODataDto> QueryCatalogOData();
 }
@@ -113,21 +113,24 @@ public class ListingService(
         var listing = await listings.FindOwnedWithPricesAsync(id, sellerId);
         if (listing is null) return false;
 
-        var effectiveUtc = req.EffectiveFromUtc.Kind == DateTimeKind.Unspecified
-            ? DateTime.SpecifyKind(req.EffectiveFromUtc, DateTimeKind.Utc)
-            : req.EffectiveFromUtc.ToUniversalTime();
+        var now = clock.GetUtcNow().UtcDateTime;
+        var effectiveUtc = req.EffectiveFromUtc is null
+            ? now
+            : req.EffectiveFromUtc.Value.Kind == DateTimeKind.Unspecified
+                ? DateTime.SpecifyKind(req.EffectiveFromUtc.Value, DateTimeKind.Utc)
+                : req.EffectiveFromUtc.Value.ToUniversalTime();
 
-        listing.ChangePrice(req.Price, effectiveUtc, clock.GetUtcNow().UtcDateTime);
+        listing.ChangePrice(req.Price, effectiveUtc, now);
         await listings.SaveChangesAsync();
         return true;
     }
 
-    public async Task<ListingDetailDto?> GetDetailAsync(int id, int? callerId)
+    public async Task<ListingDetailDto?> GetDetailAsync(int id, int? callerId, bool canModerate = false)
     {
         var listing = await listings.FindByIdWithDetailsAsync(id);
         if (listing is null) return null;
 
-        if (listing.Status != ListingStatus.Published && callerId != listing.SellerId)
+        if (listing.Status != ListingStatus.Published && callerId != listing.SellerId && !canModerate)
             return null;
 
         var names = await users.GetDisplayNamesAsync([listing.SellerId]);

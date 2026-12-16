@@ -102,7 +102,17 @@
                 </div>
             </div>
 
-            @if (item.IsPurchasable)
+            @if (Model.IsOwnListing)
+            {
+                <div class="alert alert-info d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
+                    <div class="d-flex align-items-center gap-2">
+                        <i class="bi bi-info-circle-fill"></i>
+                        <span>Đây là sản phẩm do bạn đăng bán. Bạn không thể tự thêm sản phẩm của mình vào giỏ hàng.</span>
+                    </div>
+                    <a asp-page="/Seller/Index" class="btn btn-sm btn-outline-primary">Quản lý tại Kênh người bán</a>
+                </div>
+            }
+            else if (item.IsPurchasable)
             {
                 <form method="post" asp-page-handler="AddToCart" asp-route-id="@item.Id" class="mb-4">
                     <div class="row g-2 align-items-center">

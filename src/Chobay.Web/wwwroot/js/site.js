@@ -1,7 +1,11 @@
 ﻿// Chống bấm đúp khi gửi form có thuộc tính data-disable-on-submit
 document.addEventListener("submit", function (e) {
+    if (e.defaultPrevented) return;
     const form = e.target;
     if (!(form instanceof HTMLFormElement)) return;
+
+    if (typeof form.checkValidity === "function" && !form.checkValidity()) return;
+    if (window.jQuery && window.jQuery.validator && window.jQuery(form).data("validator") && !window.jQuery(form).valid()) return;
 
     const btn = form.querySelector("button[data-disable-on-submit]");
     if (btn) {

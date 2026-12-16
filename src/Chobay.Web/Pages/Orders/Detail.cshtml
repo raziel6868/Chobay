@@ -19,7 +19,18 @@
 <nav aria-label="breadcrumb" class="mb-3">
     <ol class="breadcrumb small mb-0">
         <li class="breadcrumb-item"><a class="text-decoration-none" asp-page="/Index">Trang chủ</a></li>
-        <li class="breadcrumb-item"><a class="text-decoration-none" asp-page="/Orders/Index">Đơn hàng đã mua</a></li>
+        @if (isBuyer)
+        {
+            <li class="breadcrumb-item"><a class="text-decoration-none" asp-page="/Orders/Index">Đơn hàng đã mua</a></li>
+        }
+        else if (isSeller)
+        {
+            <li class="breadcrumb-item"><a class="text-decoration-none" asp-page="/Seller/Index" asp-route-Tab="orders">Đơn cần giao</a></li>
+        }
+        else
+        {
+            <li class="breadcrumb-item"><a class="text-decoration-none" asp-page="/Admin/Index">Trung tâm quản trị</a></li>
+        }
         <li class="breadcrumb-item active">Đơn #@o.Id</li>
     </ol>
 </nav>

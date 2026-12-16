@@ -184,6 +184,10 @@
                                         </button>
                                     </form>
                                 }
+                                else if (u.Id == Model.CurrentUserId)
+                                {
+                                    <span class="badge bg-light text-secondary border">Tài khoản của bạn</span>
+                                }
                                 else
                                 {
                                     <form method="post" asp-page-handler="LockUser" class="d-inline">

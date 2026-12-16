@@ -26,6 +26,13 @@ public class IndexModel(ChobayApiClient api) : PageModel
 
     public async Task<IActionResult> OnPostUpdateQtyAsync(int listingId, int quantity)
     {
+        if (quantity < 1)
+        {
+            Error = "Số lượng phải ít nhất là 1.";
+            await LoadAsync();
+            return Page();
+        }
+
         var res = await api.UpdateCartItemAsync(listingId, quantity);
         if (!res.Ok) Error = res.Error;
         else TempData["Flash"] = "Đã cập nhật số lượng.";
@@ -44,7 +51,18 @@ public class IndexModel(ChobayApiClient api) : PageModel
 
     public async Task<IActionResult> OnPostAddAddressAsync()
     {
-        var res = await api.CreateAddressAsync(NewAddress.FullName, NewAddress.Phone, NewAddress.Line, NewAddress.City, true);
+        var fullName = NewAddress.FullName?.Trim() ?? "";
+        var phone = NewAddress.Phone?.Trim() ?? "";
+        var line = NewAddress.Line?.Trim() ?? "";
+        var city = NewAddress.City?.Trim() ?? "";
+        if (string.IsNullOrEmpty(fullName) || string.IsNullOrEmpty(phone) || string.IsNullOrEmpty(line) || string.IsNullOrEmpty(city))
+        {
+            Error = "Vui lòng nhập đầy đủ họ tên, số điện thoại, địa chỉ chi tiết và tỉnh/thành phố.";
+            await LoadAsync();
+            return Page();
+        }
+
+        var res = await api.CreateAddressAsync(fullName, phone, line, city, true);
         if (!res.Ok)
         {
             Error = res.Error;

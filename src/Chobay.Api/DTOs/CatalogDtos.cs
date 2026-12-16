@@ -14,7 +14,7 @@ public record CreateListingRequest(
     int Quantity,
     decimal ShippingFee);
 
-public record ChangePriceRequest(decimal Price, DateTime EffectiveFromUtc);
+public record ChangePriceRequest(decimal Price, DateTime? EffectiveFromUtc = null);
 
 public record ListingPriceDto(decimal Price, DateTime EffectiveFromUtc);
 

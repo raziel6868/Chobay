@@ -41,6 +41,7 @@ if (!app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
+app.UseStatusCodePagesWithReExecute("/Error", "?statusCode={0}");
 app.UseRouting();
 app.UseAuthentication();
 app.UseAuthorization();

@@ -1,6 +1,7 @@
 using Chobay.Api.Auth;
 using Chobay.Api.DTOs;
 using Chobay.Api.Services;
+using Chobay.Domain.Admin;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -48,7 +49,9 @@ public class ListingsController(IListingService listings) : ControllerBase
     public async Task<ActionResult<ListingDetailDto>> GetById(int id)
     {
         int? callerId = User.Identity?.IsAuthenticated == true ? User.GetUserId() : null;
-        var dto = await listings.GetDetailAsync(id, callerId);
+        var canModerate = User.Identity?.IsAuthenticated == true
+            && Permissions.HasAll(User.GetPermissions(), AdminPermission.ModerateListings);
+        var dto = await listings.GetDetailAsync(id, callerId, canModerate);
         return dto is null ? NotFound() : dto;
     }
 

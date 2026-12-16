@@ -32,7 +32,88 @@ public record ApiResult<T>(T? Data, ProblemDetails? Problem, HttpStatusCode Stat
 {
     public bool Ok => Problem is null;
     /// <summary>Thông báo lỗi thân thiện để hiển thị trên trang.</summary>
-    public string? Error => Problem?.Title ?? (Ok ? null : $"Lỗi {(int)Status}");
+    public string? Error
+    {
+        get
+        {
+            if (Ok) return null;
+
+            var validationErrors = ExtractValidationErrors();
+            if (!string.IsNullOrWhiteSpace(validationErrors))
+                return validationErrors;
+
+            var statusCode = Problem?.Status ?? (int)Status;
+            var title = Problem?.Title;
+            if (!string.IsNullOrWhiteSpace(title) && !IsGenericTitle(title))
+                return title;
+
+            return statusCode switch
+            {
+                401 => "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.",
+                403 => "Bạn không có quyền thực hiện thao tác này.",
+                404 => "Không tìm thấy dữ liệu yêu cầu.",
+                429 => "Thao tác quá nhanh. Vui lòng đợi 1 phút rồi thử lại.",
+                503 => "Không thể kết nối tới máy chủ API. Vui lòng thử lại sau.",
+                _ => !string.IsNullOrWhiteSpace(title) ? title : $"Lỗi {statusCode}",
+            };
+        }
+    }
+
+    private string? ExtractValidationErrors()
+    {
+        if (Problem?.Extensions is null || !Problem.Extensions.TryGetValue("errors", out var errorsObj) || errorsObj is null)
+            return null;
+
+        var messages = new List<string>();
+        if (errorsObj is JsonElement el && el.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var prop in el.EnumerateObject())
+            {
+                if (prop.Value.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var item in prop.Value.EnumerateArray())
+                    {
+                        var msg = item.ValueKind == JsonValueKind.String ? item.GetString() : item.ToString();
+                        if (!string.IsNullOrWhiteSpace(msg))
+                            messages.Add(string.IsNullOrWhiteSpace(prop.Name) ? msg : $"{prop.Name}: {msg}");
+                    }
+                }
+                else if (prop.Value.ValueKind == JsonValueKind.String)
+                {
+                    var msg = prop.Value.GetString();
+                    if (!string.IsNullOrWhiteSpace(msg))
+                        messages.Add(string.IsNullOrWhiteSpace(prop.Name) ? msg : $"{prop.Name}: {msg}");
+                }
+            }
+        }
+        else if (errorsObj is IDictionary<string, string[]> dict)
+        {
+            foreach (var (field, errs) in dict)
+            {
+                foreach (var msg in errs)
+                {
+                    if (!string.IsNullOrWhiteSpace(msg))
+                        messages.Add(string.IsNullOrWhiteSpace(field) ? msg : $"{field}: {msg}");
+                }
+            }
+        }
+
+        return messages.Count > 0 ? string.Join(" ", messages) : null;
+    }
+
+    private static bool IsGenericTitle(string title) => title.Trim() switch
+    {
+        "One or more validation errors occurred." => true,
+        "Bad Request" => true,
+        "Unauthorized" => true,
+        "Forbidden" => true,
+        "Not Found" => true,
+        "Conflict" => true,
+        "Too Many Requests" => true,
+        "Internal Server Error" => true,
+        "Service Unavailable" => true,
+        _ => false,
+    };
 }
 
 // ---- DTO dùng chung (khớp với API) ----
@@ -74,7 +155,7 @@ public class ChobayApiClient(HttpClient http)
     public Task<ApiResult<object>> ResumeListingAsync(int id)  => PostAsync<object>($"api/listings/{id}/resume", null);
     public Task<ApiResult<object>> EndListingAsync(int id)     => PostAsync<object>($"api/listings/{id}/end", null);
 
-    public Task<ApiResult<object>> ChangeListingPriceAsync(int id, decimal price, DateTime effectiveFromUtc)
+    public Task<ApiResult<object>> ChangeListingPriceAsync(int id, decimal price, DateTime? effectiveFromUtc)
         => PostAsync<object>($"api/listings/{id}/prices", new { price, effectiveFromUtc });
 
     // ------------------------------------------------------------ Giỏ hàng & Thanh toán
@@ -138,20 +219,27 @@ public class ChobayApiClient(HttpClient http)
     {
         using var req = new HttpRequestMessage(HttpMethod.Get, BuildSalesReportUrl(from, to));
         req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/csv"));
-        var res = await http.SendAsync(req);
+        using var res = await SendSafeAsync(() => http.SendAsync(req));
+        if (res is null)
+            return ServiceUnavailableResult<byte[]>();
         if (res.IsSuccessStatusCode)
             return new ApiResult<byte[]>(await res.Content.ReadAsByteArrayAsync(), null, res.StatusCode);
 
-        ProblemDetails? pd = null;
-        try { pd = await res.Content.ReadFromJsonAsync<ProblemDetails>(Json); } catch (Exception) { }
-        return new ApiResult<byte[]>(null, pd ?? new ProblemDetails { Status = (int)res.StatusCode, Title = res.ReasonPhrase }, res.StatusCode);
+        var raw = await res.Content.ReadAsStringAsync();
+        return new ApiResult<byte[]>(null, ParseProblemDetails(raw, res), res.StatusCode);
     }
 
     private static string BuildSalesReportUrl(DateTime? from, DateTime? to)
     {
         var qs = new List<string>();
         if (from is not null) qs.Add($"from={Uri.EscapeDataString(from.Value.ToString("yyyy-MM-ddTHH:mm:ssZ"))}");
-        if (to is not null) qs.Add($"to={Uri.EscapeDataString(to.Value.ToString("yyyy-MM-ddTHH:mm:ssZ"))}");
+        if (to is not null)
+        {
+            var toValue = to.Value.TimeOfDay == TimeSpan.Zero
+                ? to.Value.Date.AddDays(1).AddTicks(-1)
+                : to.Value;
+            qs.Add($"to={Uri.EscapeDataString(toValue.ToString("yyyy-MM-ddTHH:mm:ssZ"))}");
+        }
         return qs.Count == 0 ? "api/seller/sales-report" : $"api/seller/sales-report?{string.Join("&", qs)}";
     }
 
@@ -178,33 +266,68 @@ public class ChobayApiClient(HttpClient http)
         => GetAsync<List<OrderSummaryDto>>("api/admin/orders");
 
     // ------------------------------------------------------------ helper chung
-    public async Task<ApiResult<T>> GetAsync<T>(string url)
-        => await ReadAsync<T>(await http.GetAsync(url));
+    public Task<ApiResult<T>> GetAsync<T>(string url)
+        => SendAndReadAsync<T>(() => http.GetAsync(url));
 
     public async Task<ApiResult<T>> PostAsync<T>(string url, object? body, IDictionary<string, string>? headers = null)
     {
         using var req = new HttpRequestMessage(HttpMethod.Post, url) { Content = JsonContent.Create(body) };
         foreach (var (k, v) in headers ?? new Dictionary<string, string>()) req.Headers.Add(k, v);
-        return await ReadAsync<T>(await http.SendAsync(req));
+        return await SendAndReadAsync<T>(() => http.SendAsync(req));
     }
 
-    public async Task<ApiResult<T>> PutAsync<T>(string url, object? body)
-        => await ReadAsync<T>(await http.PutAsJsonAsync(url, body));
+    public Task<ApiResult<T>> PutAsync<T>(string url, object? body)
+        => SendAndReadAsync<T>(() => http.PutAsJsonAsync(url, body));
 
-    public async Task<ApiResult<T>> DeleteAsync<T>(string url)
-        => await ReadAsync<T>(await http.DeleteAsync(url));
+    public Task<ApiResult<T>> DeleteAsync<T>(string url)
+        => SendAndReadAsync<T>(() => http.DeleteAsync(url));
+
+    private static async Task<HttpResponseMessage?> SendSafeAsync(Func<Task<HttpResponseMessage>> send)
+    {
+        try
+        {
+            return await send();
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            return null;
+        }
+    }
+
+    private static ApiResult<T> ServiceUnavailableResult<T>()
+        => new(default,
+            new ProblemDetails { Status = 503, Title = "Không thể kết nối tới máy chủ API. Vui lòng thử lại sau." },
+            HttpStatusCode.ServiceUnavailable);
+
+    private static async Task<ApiResult<T>> SendAndReadAsync<T>(Func<Task<HttpResponseMessage>> send)
+    {
+        using var res = await SendSafeAsync(send);
+        if (res is null)
+            return ServiceUnavailableResult<T>();
+        return await ReadAsync<T>(res);
+    }
 
     private static async Task<ApiResult<T>> ReadAsync<T>(HttpResponseMessage res)
     {
+        var raw = await res.Content.ReadAsStringAsync();
         if (res.IsSuccessStatusCode)
         {
-            var data = res.StatusCode == HttpStatusCode.NoContent || res.Content.Headers.ContentLength == 0
+            var data = res.StatusCode == HttpStatusCode.NoContent || string.IsNullOrWhiteSpace(raw)
                 ? default
-                : await res.Content.ReadFromJsonAsync<T>(Json);
+                : JsonSerializer.Deserialize<T>(raw, Json);
             return new ApiResult<T>(data, null, res.StatusCode);
         }
+
+        return new ApiResult<T>(default, ParseProblemDetails(raw, res), res.StatusCode);
+    }
+
+    private static ProblemDetails ParseProblemDetails(string raw, HttpResponseMessage res)
+    {
         ProblemDetails? pd = null;
-        try { pd = await res.Content.ReadFromJsonAsync<ProblemDetails>(Json); } catch (Exception) { /* body không phải JSON */ }
-        return new ApiResult<T>(default, pd ?? new ProblemDetails { Status = (int)res.StatusCode, Title = res.ReasonPhrase }, res.StatusCode);
+        if (!string.IsNullOrWhiteSpace(raw))
+        {
+            try { pd = JsonSerializer.Deserialize<ProblemDetails>(raw, Json); } catch (Exception) { /* body không phải JSON */ }
+        }
+        return pd ?? new ProblemDetails { Status = (int)res.StatusCode, Title = res.ReasonPhrase };
     }
 }

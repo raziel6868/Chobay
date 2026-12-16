@@ -72,7 +72,7 @@
                 <span>Giao dịch C2C an toàn · Bảo vệ người mua 7 ngày</span>
             </span>
             <div class="d-flex align-items-center gap-3">
-                <a asp-page="@(isSeller ? "/Seller/Index" : "/Account/Register")">
+                <a asp-page="@(signedIn ? "/Seller/Index" : "/Account/Register")">
                     <i class="bi bi-shop me-1"></i>Kênh người bán
                 </a>
                 <span class="opacity-50">|</span>
@@ -221,7 +221,7 @@
                 <div class="col-6 col-md-4 col-lg-3">
                     <h6 class="fw-bold text-dark small text-uppercase mb-3">Bán hàng</h6>
                     <ul class="list-unstyled small d-flex flex-column gap-2 mb-0">
-                        <li><a asp-page="@(isSeller ? "/Seller/Index" : "/Account/Register")">Bắt đầu bán trên Chobay</a></li>
+                        <li><a asp-page="@(signedIn ? "/Seller/Index" : "/Account/Register")">Bắt đầu bán trên Chobay</a></li>
                         @if (isSeller)
                         {
                             <li><a asp-page="/Seller/Index">Quản lý tin đăng</a></li>

@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Chobay.Web.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
@@ -9,6 +10,9 @@ public class DetailModel(ChobayApiClient api) : PageModel
     public ListingDetailDto? Listing { get; set; }
     public FeedbackSummaryDto? SellerFeedback { get; set; }
     public string? Error { get; set; }
+
+    public int CurrentUserId => int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : 0;
+    public bool IsOwnListing => Listing is not null && CurrentUserId > 0 && Listing.SellerId == CurrentUserId;
 
     [BindProperty] public int Quantity { get; set; } = 1;
 
@@ -28,6 +32,12 @@ public class DetailModel(ChobayApiClient api) : PageModel
     {
         if (User.Identity?.IsAuthenticated != true)
             return RedirectToPage("/Account/Login", new { returnUrl = Url.Page("/Listings/Detail", new { id }) });
+
+        if (Quantity < 1)
+        {
+            Error = "Số lượng phải ít nhất là 1.";
+            return await OnGetAsync(id);
+        }
 
         var res = await api.AddToCartAsync(id, Quantity);
         if (!res.Ok)

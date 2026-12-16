@@ -28,7 +28,14 @@ public class IndexModel(ChobayApiClient api) : PageModel
 
     public async Task<IActionResult> OnPostCancelAsync(int orderId, string reason)
     {
-        var res = await api.CancelOrderAsync(orderId, reason);
+        if (string.IsNullOrWhiteSpace(reason))
+        {
+            Error = "Vui lòng nhập lý do huỷ đơn.";
+            await LoadAsync();
+            return Page();
+        }
+
+        var res = await api.CancelOrderAsync(orderId, reason.Trim());
         if (!res.Ok)
         {
             Error = res.Error;

@@ -1,26 +1,62 @@
 ﻿@page
 @model ErrorModel
 @{
-    ViewData["Title"] = "Error";
+    var code = Model.ErrorStatusCode ?? 500;
+    var (title, heading, message, icon, bgColor, textColor) = code switch
+    {
+        404 => (
+            "Không tìm thấy trang",
+            "Không tìm thấy trang hoặc dữ liệu",
+            "Nội dung bạn đang tìm kiếm không tồn tại, đã bị xoá hoặc đường dẫn không chính xác.",
+            "bi-search",
+            "#eff6ff",
+            "#2563eb"
+        ),
+        403 => (
+            "Không có quyền truy cập",
+            "Bạn không có quyền truy cập",
+            "Tài khoản hiện tại không đủ quyền hạn để mở trang hoặc thực hiện thao tác này.",
+            "bi-shield-lock",
+            "#fffbeb",
+            "#b45309"
+        ),
+        _ => (
+            "Đã xảy ra lỗi",
+            "Hệ thống đang gặp sự cố",
+            "Rất tiếc, đã xảy ra lỗi trong quá trình xử lý yêu cầu của bạn. Vui lòng thử lại sau ít phút.",
+            "bi-exclamation-triangle",
+            "#fef2f2",
+            "#dc2626"
+        )
+    };
+    ViewData["Title"] = title;
 }
 
-<h1 class="text-danger">Error.</h1>
-<h2 class="text-danger">An error occurred while processing your request.</h2>
+<div class="row justify-content-center py-5">
+    <div class="col-md-8 col-lg-6">
+        <div class="chobay-panel p-4 p-md-5 text-center shadow-sm">
+            <div class="category-pill-icon mx-auto mb-3" style="width: 64px; height: 64px; font-size: 1.8rem; background-color: @bgColor; color: @textColor;">
+                <i class="bi @icon"></i>
+            </div>
+            <div class="small fw-semibold text-muted mb-1">Mã trạng thái @code</div>
+            <h1 class="h4 fw-bold mb-2">@heading</h1>
+            <p class="text-muted small mb-4">@message</p>
 
-@if (Model.ShowRequestId)
-{
-    <p>
-        <strong>Request ID:</strong> <code>@Model.RequestId</code>
-    </p>
-}
+            @if (Model.ShowRequestId)
+            {
+                <p class="small text-muted mb-4">
+                    Mã tra cứu: <code>@Model.RequestId</code>
+                </p>
+            }
 
-<h3>Development Mode</h3>
-<p>
-    Swapping to the <strong>Development</strong> environment displays detailed information about the error that occurred.
-</p>
-<p>
-    <strong>The Development environment shouldn't be enabled for deployed applications.</strong>
-    It can result in displaying sensitive information from exceptions to end users.
-    For local debugging, enable the <strong>Development</strong> environment by setting the <strong>ASPNETCORE_ENVIRONMENT</strong> environment variable to <strong>Development</strong>
-    and restarting the app.
-</p>
+            <div class="d-flex flex-wrap justify-content-center gap-2">
+                <a class="btn btn-primary rounded-pill px-4" asp-page="/Index">
+                    <i class="bi bi-house me-1"></i>Về trang chủ
+                </a>
+                <a class="btn btn-outline-primary rounded-pill px-4" asp-page="/Listings/Index">
+                    <i class="bi bi-grid me-1"></i>Khám phá sản phẩm
+                </a>
+            </div>
+        </div>
+    </div>
+</div>

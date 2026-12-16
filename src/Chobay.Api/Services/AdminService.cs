@@ -1,5 +1,6 @@
 using Chobay.Api.DTOs;
 using Chobay.Api.Repositories;
+using Chobay.Domain.Common;
 using Chobay.Domain.Listings;
 
 namespace Chobay.Api.Services;
@@ -8,7 +9,7 @@ public interface IAdminService
 {
     Task<AdminDashboardDto> GetDashboardAsync();
     Task<List<AdminUserDto>> GetUsersAsync();
-    Task<bool> LockUserAsync(int id);
+    Task<bool> LockUserAsync(int id, int callerId);
     Task<bool> UnlockUserAsync(int id);
     Task<List<AdminListingDto>> GetListingsAsync();
     Task<bool> HideListingAsync(int id);
@@ -59,8 +60,11 @@ public class AdminService(
             u.CreatedAtUtc)).ToList();
     }
 
-    public async Task<bool> LockUserAsync(int id)
+    public async Task<bool> LockUserAsync(int id, int callerId)
     {
+        if (id == callerId)
+            throw new DomainException("admin.cannot_lock_self", "Không thể tự khoá tài khoản quản trị của chính mình");
+
         var user = await users.FindByIdAsync(id);
         if (user is null) return false;
 

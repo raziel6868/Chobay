@@ -5,6 +5,40 @@ using Microsoft.AspNetCore.Mvc;
 namespace Chobay.Api.Infrastructure;
 
 /// <summary>
+/// Bắt DomainException ngay trong user-code trước khi exception đi qua ExceptionHandlerMiddleware của framework
+/// (giúp Visual Studio F5 với "Just My Code" không dừng báo "Exception User-Unhandled" cho lỗi nghiệp vụ 4xx).
+/// </summary>
+public class DomainExceptionMiddleware(RequestDelegate next)
+{
+    public async Task InvokeAsync(HttpContext http)
+    {
+        try
+        {
+            await next(http);
+        }
+        catch (DomainException d)
+        {
+            if (!http.Response.HasStarted)
+            {
+                http.Response.StatusCode = ChobayExceptionHandler.StatusFor(d.Code);
+                var problemDetails = http.RequestServices.GetRequiredService<IProblemDetailsService>();
+                await problemDetails.TryWriteAsync(new ProblemDetailsContext
+                {
+                    HttpContext = http,
+                    ProblemDetails = new ProblemDetails
+                    {
+                        Status = http.Response.StatusCode,
+                        Title = d.Message,
+                        Extensions = { ["code"] = d.Code },
+                    },
+                    Exception = d,
+                });
+            }
+        }
+    }
+}
+
+/// <summary>
 /// Chuyển exception thành ProblemDetails thống nhất (RFC 9457), phân biệt rõ lỗi client (4xx) và lỗi server (5xx):
 ///   DomainException       → 4xx, kèm "code" để client/test biết chính xác lý do
 ///   NotImplementedException → 501, thông báo chức năng chưa được triển khai

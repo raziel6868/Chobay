@@ -12,6 +12,7 @@ public class IndexModel(ChobayApiClient api) : PageModel
     public const int PermManageUsers      = 1 << 2; // 4
     public const int PermViewAllOrders    = 1 << 3; // 8
 
+    public int CurrentUserId => int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : 0;
     public int PermissionMask => int.TryParse(User.FindFirstValue(WebClaims.Permissions), out var p) ? p : 0;
     public bool HasViewDashboard    => (PermissionMask & PermViewDashboard) == PermViewDashboard;
     public bool HasModerateListings => (PermissionMask & PermModerateListings) == PermModerateListings;
@@ -33,6 +34,7 @@ public class IndexModel(ChobayApiClient api) : PageModel
         127 => "Quản trị viên hệ thống (Toàn quyền)",
         _ when HasManageUsers && HasModerateListings && HasViewAllOrders => "Quản trị vận hành",
         _ when HasModerateListings => "Kiểm duyệt viên",
+        _ when (PermissionMask & 16) != 0 => "Hỗ trợ & Khiếu nại",
         _ when HasViewDashboard => "Giám sát viên",
         _ => "Nhân sự quản trị",
     };

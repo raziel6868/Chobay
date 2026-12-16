@@ -23,7 +23,7 @@ public class AdminController(IAdminService admin) : ControllerBase
     [HasPermission(AdminPermission.ManageUsers)]
     [HttpPost("users/{id:int}/lock")]
     public async Task<IActionResult> LockUser(int id)
-        => await admin.LockUserAsync(id) ? NoContent() : NotFound();
+        => await admin.LockUserAsync(id, User.GetUserId()) ? NoContent() : NotFound();
 
     [HasPermission(AdminPermission.ManageUsers)]
     [HttpPost("users/{id:int}/unlock")]

@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Security.Claims;
 using Chobay.Web.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
@@ -17,6 +18,8 @@ public class IndexModel(ChobayApiClient api) : PageModel
     public List<OrderSummaryDto> SellerOrders { get; set; } = [];
     public List<SalesReportRowDto> ReportRows { get; set; } = [];
     public string? Error { get; set; }
+
+    public bool IsSellerVerified => User.FindFirstValue(WebClaims.SellerVerified) == "true";
 
     public int ActiveListingsCount => Listings.Count(l => l.Status == "Published" && l.IsActive);
     public int TotalListingsCount => Listings.Count;
@@ -69,8 +72,15 @@ public class IndexModel(ChobayApiClient api) : PageModel
             "pause"   => await api.PauseListingAsync(id),
             "resume"  => await api.ResumeListingAsync(id),
             "end"     => await api.EndListingAsync(id),
-            _         => throw new ArgumentOutOfRangeException(nameof(actionName)),
+            _         => null,
         };
+
+        if (res is null)
+        {
+            Error = "Thao tác vòng đời sản phẩm không hợp lệ.";
+            await LoadAsync();
+            return Page();
+        }
 
         if (!res.Ok)
         {
@@ -94,9 +104,9 @@ public class IndexModel(ChobayApiClient api) : PageModel
     public async Task<IActionResult> OnPostChangePriceAsync(int id, decimal price, DateTime? effectiveFromUtc)
     {
         Tab = "listings";
-        var when = effectiveFromUtc is null
-            ? DateTime.UtcNow.AddSeconds(1)
-            : DateTime.SpecifyKind(effectiveFromUtc.Value, DateTimeKind.Utc);
+        DateTime? when = effectiveFromUtc is null
+            ? null
+            : DateTime.SpecifyKind(effectiveFromUtc.Value, DateTimeKind.Local).ToUniversalTime();
 
         var res = await api.ChangeListingPriceAsync(id, price, when);
         if (!res.Ok)
@@ -115,7 +125,14 @@ public class IndexModel(ChobayApiClient api) : PageModel
     public async Task<IActionResult> OnPostShipOrderAsync(int orderId, string carrier, string trackingNumber)
     {
         Tab = "orders";
-        var res = await api.ShipOrderAsync(orderId, carrier, trackingNumber);
+        if (string.IsNullOrWhiteSpace(carrier) || string.IsNullOrWhiteSpace(trackingNumber))
+        {
+            Error = "Vui lòng nhập đầy đủ đơn vị vận chuyển và mã vận đơn.";
+            await LoadAsync();
+            return Page();
+        }
+
+        var res = await api.ShipOrderAsync(orderId, carrier.Trim(), trackingNumber.Trim());
         if (!res.Ok)
         {
             Error = res.Error;
@@ -130,7 +147,14 @@ public class IndexModel(ChobayApiClient api) : PageModel
     public async Task<IActionResult> OnPostCancelOrderAsync(int orderId, string reason)
     {
         Tab = "orders";
-        var res = await api.CancelOrderAsync(orderId, reason);
+        if (string.IsNullOrWhiteSpace(reason))
+        {
+            Error = "Vui lòng nhập lý do huỷ đơn.";
+            await LoadAsync();
+            return Page();
+        }
+
+        var res = await api.CancelOrderAsync(orderId, reason.Trim());
         if (!res.Ok)
         {
             Error = res.Error;
