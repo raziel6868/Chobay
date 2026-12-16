@@ -4,13 +4,14 @@ ASP.NET Core **Web API** + **Razor Pages** (Razor đóng vai client gọi API) +
 
 > Trợ lý AI: đọc [AGENTS.md](AGENTS.md) trước khi sửa code.
 
-## 1. Cài đặt (mỗi máy làm một lần)
+## 1. Cài đặt theo mô hình DB-First (mỗi máy làm một lần)
 
-1. Đặt biến môi trường người dùng `DB_USER` và `DB_PASS` (tài khoản SQL Server, ví dụ `sa`), rồi **mở lại** Visual Studio hoặc terminal.
-2. Chạy `scripts/setup-dev.ps1`. Script kiểm tra biến môi trường, tạo `Jwt:Key` ngẫu nhiên trong user-secrets và build solution.
+1. Mở SQL Server Management Studio (SSMS) hoặc `sqlcmd`, chạy file [`database/ChobayDB.sql`](database/ChobayDB.sql) để tạo database `ChobayDB` cùng 11 bảng, ràng buộc và index.
+2. Mở [`src/Chobay.Api/appsettings.json`](src/Chobay.Api/appsettings.json), sửa `ConnectionStrings:MyCnn` (điền `User Id` và `Password` tài khoản SQL Server của máy bạn, ví dụ `sa`), và có thể tuỳ chỉnh mục `Jwt` (`Key`, `Issuer`, `Audience`, `AccessTokenMinutes`, `Claims`) nếu muốn.
+   - Tuỳ chọn: chạy `scripts/setup-dev.ps1` để kiểm tra cấu hình `MyCnn`, khôi phục tool (`dotnet tool restore`) và build toàn bộ solution.
 3. Chạy `scripts/run-dev.ps1`. Lệnh này mở API ở https://localhost:7267 và Web ở https://localhost:7274.
    - Trong Visual Studio: chuột phải Solution → *Configure Startup Projects* → *Multiple*, chọn `Chobay.Api` và `Chobay.Web`.
-   - Lần chạy đầu, API tự tạo database `ChobayDB` và seed dữ liệu mẫu.
+   - Lần chạy đầu ở môi trường `Development`, API tự động seed dữ liệu mẫu qua `DbSeeder.SeedIfEmptyAsync` nếu bảng `Users` đang rỗng.
 
 **Tài khoản demo** (mật khẩu chung `Chobay@123`):
 
@@ -23,22 +24,29 @@ ASP.NET Core **Web API** + **Razor Pages** (Razor đóng vai client gọi API) +
 | `newseller@chobay.local` | Chưa xác minh, không được đăng bán |
 | `buyer1/2/3@chobay.local` | Người mua, đã có địa chỉ mặc định |
 
-## 2. Cấu trúc
+## 2. Cấu trúc (3-Layer Architecture)
+
+Solution tổ chức theo mô hình **3-Layer Architecture** kết hợp Domain thuần và DB-First:
 
 ```
-src/Chobay.Domain   quy tắc nghiệp vụ thuần (không EF, không ASP.NET), nơi unit test nhắm vào
-src/Chobay.Api      Web API: controller, EF Core (Data/), JWT (Auth/), xử lý lỗi (Infrastructure/)
-src/Chobay.Web      Razor Pages: gọi API qua Services/ChobayApiClient, lưu JWT trong cookie HttpOnly
-tests/Chobay.Tests  Slice1_Seller / Slice2_Buyer / Slice3_PostSale (unit) + Integration (API + SQL Server thật)
+database/ChobayDB.sql  Script T-SQL (DB-First) tạo database ChobayDB, 11 bảng, PK/FK, CHECK và index
+src/Chobay.Domain      Domain Layer: entity, value object (StockLevel), máy trạng thái & quy tắc nghiệp vụ thuần (không EF, không ASP.NET)
+src/Chobay.DAL         Data Access Layer: ChobayDbContext, DbSeeder, ListingODataDto và các Repository (I...Repository / ...Repository)
+src/Chobay.BLL         Business Logic Layer: DTO (DTOs/) và Service nghiệp vụ (Services/) điều phối Domain + DAL
+src/Chobay.Api         Presentation / API Layer: controller mỏng gọi BLL Services, cấu hình JWT (Auth/), xử lý lỗi & CSV formatter (Infrastructure/)
+src/Chobay.Web         Client UI: Razor Pages gọi API qua Services/ChobayApiClient, lưu JWT trong cookie HttpOnly (không truy cập DB trực tiếp)
+tests/Chobay.Tests     Slice1_Seller / Slice2_Buyer / Slice3_PostSale (unit) + Integration (API + SQL Server thật ChobayDB_Test)
 ```
 
-**Phần đã làm sẵn (test phải luôn xanh):**
-- Solution, database, migration, dữ liệu mẫu.
-- Đăng ký / đăng nhập (JWT, hash mật khẩu PBKDF2, rate limit đăng nhập).
-- ProblemDetails có mã lỗi `code`; `NotImplementedException` được trả về dạng 501.
-- Layout, trang đăng nhập/đăng ký, HttpClient tự gắn Bearer token.
+**Luồng phụ thuộc giữa các tầng:**
+- `Chobay.Web` → HTTP (`ChobayApiClient`) → `Chobay.Api` → `Chobay.BLL` → `Chobay.DAL` → SQL Server (`ChobayDB`).
+- `Chobay.Domain` nằm ở lõi, được `Chobay.DAL`, `Chobay.BLL`, `Chobay.Api` và unit test sử dụng trực tiếp.
 
-**Phần mỗi người tự làm:** các method đang ném `NotImplementedException("BR-xx: Người N implement")` trong `Chobay.Domain`, rồi tới API và trang Razor theo hợp đồng ở mục 4.
+**Hạ tầng dùng chung:**
+- DB-First qua [`database/ChobayDB.sql`](database/ChobayDB.sql); dữ liệu mẫu được seed tự động khi bảng `Users` rỗng (`DbSeeder.SeedIfEmptyAsync`, mật khẩu hash PBKDF2 chuẩn ASP.NET Core Identity).
+- Đăng ký / đăng nhập (JWT đọc cấu hình `Jwt` + `Jwt:Claims` từ `appsettings.json`, rate limit đăng nhập).
+- ProblemDetails có mã lỗi `code`; ngoại lệ nghiệp vụ `DomainException` được map sang HTTP status code tương ứng.
+- Layout, các trang Razor cho Buyer / Seller / Admin, `HttpClient` tự gắn Bearer token.
 
 ## 3. Phân công theo lát dọc
 
