@@ -439,4 +439,150 @@ public class BusinessAuditRegressionTests(ApiFactory api)
         Assert.Equal(OrderStatus.Cancelled, orderStatus);
         Assert.Equal(5, finalStock);
     }
+
+    [Fact]
+    public async Task Audit_vietqr_confirm_transfer_enforces_rbac_exact_amount_and_blocks_duplicate_bank_ref()
+    {
+        var seller = await api.LoginAs("techcorner.vn@gmail.com");
+        var catId = await api.Db(db => db.Categories.Where(c => c.Name != "Sách").Select(c => c.Id).FirstAsync());
+
+        var createRes = await seller.PostAsJsonAsync("/api/listings", new
+        {
+            categoryId = catId,
+            title = "Tin kiểm thử đối soát VietQR",
+            description = "Mô tả",
+            condition = "New",
+            price = 250_000m,
+            quantity = 4,
+            shippingFee = 20_000m,
+        });
+        Assert.Equal(HttpStatusCode.Created, createRes.StatusCode);
+        var listingId = (await HttpAssert.Json(createRes)).GetProperty("id").GetInt32();
+        Assert.Equal(HttpStatusCode.NoContent, (await seller.PostAsync($"/api/listings/{listingId}/publish", null)).StatusCode);
+
+        const string buyerEmail = "audit.vietqr.buyer@gmail.com";
+        var regRes = await api.Anonymous().PostAsJsonAsync("/api/auth/register", new
+        {
+            email = buyerEmail,
+            password = "Password@123",
+            displayName = "Buyer VietQR",
+        });
+        Assert.Equal(HttpStatusCode.Created, regRes.StatusCode);
+        var buyer = await api.LoginAs(buyerEmail, "Password@123");
+
+        var addrRes = await buyer.PostAsJsonAsync("/api/addresses", new
+        {
+            fullName = "Buyer VietQR",
+            phone = "0901112233",
+            line = "10 Lê Lợi",
+            city = "TP. Hồ Chí Minh",
+            isDefault = true,
+        });
+        Assert.Equal(HttpStatusCode.Created, addrRes.StatusCode);
+        var addressId = (await HttpAssert.Json(addrRes)).GetProperty("id").GetInt32();
+
+        async Task<int> CreatePendingOrder()
+        {
+            Assert.Equal(HttpStatusCode.NoContent, (await buyer.PostAsJsonAsync("/api/cart/items", new { listingId, quantity = 1 })).StatusCode);
+            var cRes = await buyer.PostAsJsonAsync("/api/checkout", new { addressId });
+            Assert.Equal(HttpStatusCode.Created, cRes.StatusCode);
+            return (await HttpAssert.Json(cRes))[0].GetProperty("orderId").GetInt32();
+        }
+
+        var orderId = await CreatePendingOrder();
+        var secondOrderId = await CreatePendingOrder();
+
+        var detailRes = await buyer.GetAsync($"/api/orders/{orderId}");
+        Assert.Equal(HttpStatusCode.OK, detailRes.StatusCode);
+        var detailJson = await HttpAssert.Json(detailRes);
+        var vietQr = detailJson.GetProperty("vietQr");
+        Assert.Equal($"CHOBAY DH{orderId}", vietQr.GetProperty("transferContent").GetString());
+        Assert.Contains("img.vietqr.io", vietQr.GetProperty("qrImageUrl").GetString());
+
+        // Buyer, Seller và Monitor (perm 9, không có ResolveDisputes) đều bị chặn 403.
+        var monitor = await api.LoginAs("vanhanh.chobay@gmail.com");
+        var validPayload = new { bankTransactionId = "FT26AUDIT001", receivedAmount = 270_000m };
+        Assert.Equal(HttpStatusCode.Forbidden, (await buyer.PostAsJsonAsync($"/api/admin/orders/{orderId}/confirm-transfer", validPayload)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await seller.PostAsJsonAsync($"/api/admin/orders/{orderId}/confirm-transfer", validPayload)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await monitor.PostAsJsonAsync($"/api/admin/orders/{orderId}/confirm-transfer", validPayload)).StatusCode);
+
+        var support = await api.LoginAs("cskh.chobay@gmail.com");
+        var shortAmountRes = await support.PostAsJsonAsync($"/api/admin/orders/{orderId}/confirm-transfer", new
+        {
+            bankTransactionId = "FT26AUDIT001",
+            receivedAmount = 260_000m,
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, shortAmountRes.StatusCode);
+        Assert.Equal("payment.amount_mismatch", await HttpAssert.ProblemCode(shortAmountRes));
+        Assert.Equal(OrderStatus.PendingPayment, await api.Db(db => db.Orders.Where(o => o.Id == orderId).Select(o => o.Status).SingleAsync()));
+
+        // Xác nhận đúng số tiền -> Paid, VietQR ẩn khỏi chi tiết đơn.
+        var confirmRes = await support.PostAsJsonAsync($"/api/admin/orders/{orderId}/confirm-transfer", validPayload);
+        Assert.Equal(HttpStatusCode.OK, confirmRes.StatusCode);
+        var payment = await api.Db(db => db.Payments.SingleAsync(p => p.OrderId == orderId));
+        Assert.Equal(PaymentMethod.VietQr, payment.Method);
+        Assert.Equal("FT26AUDIT001", payment.ProviderTxnId);
+        Assert.Equal(OrderStatus.Paid, await api.Db(db => db.Orders.Where(o => o.Id == orderId).Select(o => o.Status).SingleAsync()));
+
+        var paidDetailJson = await HttpAssert.Json(await buyer.GetAsync($"/api/orders/{orderId}"));
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, paidDetailJson.GetProperty("vietQr").ValueKind);
+
+        // Bấm xác nhận lại cùng mã FT cho chính đơn đó -> 200 idempotent, không tạo payment thứ hai.
+        var replayRes = await support.PostAsJsonAsync($"/api/admin/orders/{orderId}/confirm-transfer", validPayload);
+        Assert.Equal(HttpStatusCode.OK, replayRes.StatusCode);
+        Assert.Equal(1, await api.Db(db => db.Payments.CountAsync(p => p.OrderId == orderId)));
+
+        // Dùng lại đúng mã FT26AUDIT001 để xác nhận cho đơn thứ 2 -> bị chặn 409 payment.duplicate_key.
+        var reuseRes = await support.PostAsJsonAsync($"/api/admin/orders/{secondOrderId}/confirm-transfer", validPayload);
+        Assert.Equal(HttpStatusCode.Conflict, reuseRes.StatusCode);
+        Assert.Equal("payment.duplicate_key", await HttpAssert.ProblemCode(reuseRes));
+    }
+
+    [Fact]
+    public async Task Audit_vietqr_confirm_transfer_rejects_expired_order_and_restocks()
+    {
+        var seller = await api.LoginAs("techcorner.vn@gmail.com");
+        var catId = await api.Db(db => db.Categories.Where(c => c.Name != "Sách").Select(c => c.Id).FirstAsync());
+
+        var createRes = await seller.PostAsJsonAsync("/api/listings", new
+        {
+            categoryId = catId,
+            title = "Tin kiểm thử đối soát VietQR quá hạn",
+            description = "Mô tả",
+            condition = "Used",
+            price = 200_000m,
+            quantity = 3,
+            shippingFee = 15_000m,
+        });
+        Assert.Equal(HttpStatusCode.Created, createRes.StatusCode);
+        var listingId = (await HttpAssert.Json(createRes)).GetProperty("id").GetInt32();
+        Assert.Equal(HttpStatusCode.NoContent, (await seller.PostAsync($"/api/listings/{listingId}/publish", null)).StatusCode);
+
+        var buyerEmail = "chau.leminh2001@gmail.com";
+        var buyerId = await UserId(buyerEmail);
+        await api.Db(db => db.CartItems.Where(c => c.BuyerId == buyerId).ExecuteDeleteAsync());
+        var buyer = await api.LoginAs(buyerEmail);
+        Assert.Equal(HttpStatusCode.NoContent, (await buyer.PostAsJsonAsync("/api/cart/items", new { listingId, quantity = 1 })).StatusCode);
+
+        var checkoutRes = await buyer.PostAsJsonAsync("/api/checkout", new { addressId = await DefaultAddressId(buyerId) });
+        Assert.Equal(HttpStatusCode.Created, checkoutRes.StatusCode);
+        var orderId = (await HttpAssert.Json(checkoutRes))[0].GetProperty("orderId").GetInt32();
+        Assert.Equal(2, await api.Db(db => db.Listings.Where(l => l.Id == listingId).Select(l => l.Stock.Raw).SingleAsync()));
+
+        var expiredAt = DateTime.UtcNow.AddMinutes(-16);
+        await api.Db(db => db.Orders
+            .Where(o => o.Id == orderId)
+            .ExecuteUpdateAsync(s => s.SetProperty(o => o.CreatedAtUtc, expiredAt)));
+
+        var support = await api.LoginAs("cskh.chobay@gmail.com");
+        var res = await support.PostAsJsonAsync($"/api/admin/orders/{orderId}/confirm-transfer", new
+        {
+            bankTransactionId = "FT26EXPIRED999",
+            receivedAmount = 215_000m,
+        });
+        Assert.Equal(HttpStatusCode.Conflict, res.StatusCode);
+        Assert.Equal("payment.order_expired", await HttpAssert.ProblemCode(res));
+        Assert.Equal(OrderStatus.Cancelled, await api.Db(db => db.Orders.Where(o => o.Id == orderId).Select(o => o.Status).SingleAsync()));
+        Assert.Equal(3, await api.Db(db => db.Listings.Where(l => l.Id == listingId).Select(l => l.Stock.Raw).SingleAsync()));
+    }
 }

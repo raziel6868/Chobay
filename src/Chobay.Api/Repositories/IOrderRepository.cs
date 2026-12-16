@@ -22,5 +22,6 @@ public interface IOrderRepository
     Task<IDbContextTransaction> BeginTransactionAsync(CancellationToken ct = default);
     Task<bool> TryCancelPendingAtomicAsync(int orderId, string reason, DateTime cancelledAtUtc, CancellationToken ct = default);
     Task<bool> TryCancelFromStatusAtomicAsync(int orderId, OrderStatus expectedStatus, string reason, DateTime cancelledAtUtc, CancellationToken ct = default);
+    Task<bool> TryMarkPaidAtomicAsync(int orderId, DateTime paidAtUtc, CancellationToken ct = default);
     Task SaveChangesAsync(CancellationToken ct = default);
 }

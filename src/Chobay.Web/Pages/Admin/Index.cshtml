@@ -284,11 +284,18 @@
 
 @if (Model.HasViewAllOrders)
 {
+    var pendingOrdersCount = Model.Orders.Count(o => o.Status == "PendingPayment");
     <div class="card chobay-card shadow-sm overflow-hidden">
-        <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
+        <div class="card-header bg-white border-bottom py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
             <span class="fw-semibold">
                 <i class="bi bi-receipt text-primary me-2"></i>Toàn bộ đơn hàng (@Model.Orders.Count)
             </span>
+            @if (Model.HasConfirmTransfer && pendingOrdersCount > 0)
+            {
+                <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">
+                    <i class="bi bi-qr-code-scan me-1"></i>Có @pendingOrdersCount đơn hàng đang chờ đối soát chuyển khoản VietQR
+                </span>
+            }
         </div>
         <div class="table-responsive">
             <table class="table table-hover table-sm align-middle mb-0 small">
@@ -318,9 +325,18 @@
                             <td class="text-end fw-semibold">@o.Total.ToString("N0") đ</td>
                             <td>@VietnamTime.Format(o.CreatedAtUtc)</td>
                             <td class="text-end">
-                                <a class="btn btn-sm btn-outline-secondary" asp-page="/Orders/Detail" asp-route-id="@o.Id">
-                                    <i class="bi bi-eye me-1"></i>Xem
-                                </a>
+                                @if (Model.HasConfirmTransfer && o.Status == "PendingPayment")
+                                {
+                                    <a class="btn btn-sm btn-primary" asp-page="/Orders/Detail" asp-route-id="@o.Id">
+                                        <i class="bi bi-qr-code-scan me-1"></i>Đối soát VietQR
+                                    </a>
+                                }
+                                else
+                                {
+                                    <a class="btn btn-sm btn-outline-secondary" asp-page="/Orders/Detail" asp-route-id="@o.Id">
+                                        <i class="bi bi-eye me-1"></i>Xem
+                                    </a>
+                                }
                             </td>
                         </tr>
                     }

@@ -475,16 +475,16 @@ BEGIN TRY
 
     -- ========================================================================
     -- 10. Nạp 21 Payments cho toàn bộ 21 đơn từ Paid trở đi (Order 1..21)
-    --     Method: 0=ChobayPay, 1=CashOnDelivery; Status: 0=Succeeded
+    --     Method: 0=ChobayPay, 1=CashOnDelivery, 2=VietQr; Status: 0=Succeeded
     -- ========================================================================
     INSERT INTO [dbo].[Payments] ([OrderId], [Amount], [Method], [Status], [IdempotencyKey], [ProviderTxnId], [CreatedAtUtc])
     SELECT
         o.[Id],
         o.[Total],
+        2,
         0,
-        0,
-        CONCAT(N'cbp-order-', RIGHT(CONCAT(N'000000', o.[Id]), 6)),
-        CONCAT(N'CBP-',       RIGHT(CONCAT(N'000000', o.[Id]), 6)),
+        CONCAT(N'vietqr:FT26', RIGHT(CONCAT(N'000000', o.[Id]), 6)),
+        CONCAT(N'FT26',        RIGHT(CONCAT(N'000000', o.[Id]), 6)),
         o.[PaidAtUtc]
     FROM [dbo].[Orders] o
     WHERE o.[Status] IN (1, 2, 3, 4)

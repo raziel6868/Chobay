@@ -11,21 +11,6 @@ public class IndexModel(ChobayApiClient api) : PageModel
 
     public async Task OnGetAsync() => await LoadAsync();
 
-    public async Task<IActionResult> OnPostPayAsync(int orderId, string method, string idempotencyKey)
-    {
-        var key = string.IsNullOrWhiteSpace(idempotencyKey) ? Guid.NewGuid().ToString("N") : idempotencyKey;
-        var res = await api.PayOrderAsync(orderId, string.IsNullOrWhiteSpace(method) ? "ChobayPay" : method, key);
-        if (!res.Ok)
-        {
-            Error = res.Error;
-            await LoadAsync();
-            return Page();
-        }
-
-        TempData["Flash"] = $"Thanh toán đơn #{orderId} thành công (Mã giao dịch: {res.Data?.ProviderTxnId}).";
-        return RedirectToPage();
-    }
-
     public async Task<IActionResult> OnPostCancelAsync(int orderId, string reason)
     {
         if (string.IsNullOrWhiteSpace(reason))

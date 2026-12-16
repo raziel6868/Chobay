@@ -8,7 +8,7 @@ namespace Chobay.Api.Controllers;
 
 [ApiController]
 [Route("api/admin")]
-public class AdminController(IAdminService admin) : ControllerBase
+public class AdminController(IAdminService admin, IOrderService orders) : ControllerBase
 {
     [HasPermission(AdminPermission.ViewDashboard)]
     [HttpGet("dashboard")]
@@ -44,4 +44,12 @@ public class AdminController(IAdminService admin) : ControllerBase
     [HttpGet("orders")]
     public async Task<ActionResult<List<OrderSummaryDto>>> GetAllOrders()
         => await admin.GetAllOrdersAsync();
+
+    [HasPermission(AdminPermission.ViewAllOrders | AdminPermission.ResolveDisputes)]
+    [HttpPost("orders/{id:int}/confirm-transfer")]
+    public async Task<ActionResult<PayResponse>> ConfirmBankTransfer(int id, ConfirmBankTransferRequest req)
+    {
+        var result = await orders.ConfirmBankTransferAsync(id, req);
+        return result is null ? NotFound() : Ok(result);
+    }
 }

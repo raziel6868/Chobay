@@ -192,6 +192,9 @@ public class ChobayApiClient(HttpClient http)
         => PostAsync<PayResponse>($"api/orders/{orderId}/pay", new { method },
             new Dictionary<string, string> { ["Idempotency-Key"] = idempotencyKey });
 
+    public Task<ApiResult<PayResponse>> ConfirmBankTransferAsync(int orderId, string bankTransactionId, decimal receivedAmount)
+        => PostAsync<PayResponse>($"api/admin/orders/{orderId}/confirm-transfer", new { bankTransactionId, receivedAmount });
+
     public Task<ApiResult<object>> CancelOrderAsync(int orderId, string reason)
         => PostAsync<object>($"api/orders/{orderId}/cancel", new { reason });
 

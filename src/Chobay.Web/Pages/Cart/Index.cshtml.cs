@@ -94,7 +94,7 @@ public class IndexModel(ChobayApiClient api) : PageModel
             return Page();
         }
 
-        TempData["Flash"] = "Đặt hàng thành công đơn mua ngay! Vui lòng thanh toán trong vòng 15 phút.";
+        TempData["Flash"] = "Đặt hàng thành công đơn mua ngay! Vui lòng mở chi tiết đơn để quét mã VietQR chuyển khoản trong vòng 15 phút.";
         return RedirectToPage("/Orders/Index");
     }
 
@@ -116,7 +116,7 @@ public class IndexModel(ChobayApiClient api) : PageModel
         }
 
         var created = res.Data ?? [];
-        TempData["Flash"] = $"Đặt hàng thành công {created.Count} đơn hàng! Vui lòng thanh toán trong vòng 15 phút.";
+        TempData["Flash"] = $"Đặt hàng thành công {created.Count} đơn hàng! Vui lòng mở chi tiết đơn để quét mã VietQR chuyển khoản trong vòng 15 phút.";
         return RedirectToPage("/Orders/Index");
     }
 

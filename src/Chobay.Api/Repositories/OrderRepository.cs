@@ -132,6 +132,16 @@ public class OrderRepository(ChobayDbContext db) : IOrderRepository
         return affected > 0;
     }
 
+    public async Task<bool> TryMarkPaidAtomicAsync(int orderId, DateTime paidAtUtc, CancellationToken ct = default)
+    {
+        var affected = await db.Orders
+            .Where(o => o.Id == orderId && o.Status == OrderStatus.PendingPayment)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(o => o.Status, OrderStatus.Paid)
+                .SetProperty(o => o.PaidAtUtc, paidAtUtc), ct);
+        return affected > 0;
+    }
+
     public Task SaveChangesAsync(CancellationToken ct = default)
         => db.SaveChangesAsync(ct);
 }

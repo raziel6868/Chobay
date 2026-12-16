@@ -24,7 +24,8 @@ var config = builder.Configuration;
 // ---------------------------------------------------------------- Database (DB-First qua ConnectionStrings:MyCnn)
 builder.Services.AddDbContext<ChobayDbContext>(o => o.UseSqlServer(BuildConnectionString(config)));
 
-// ---------------------------------------------------------------- Auth (JWT)
+// ---------------------------------------------------------------- Auth (JWT) & VietQR
+builder.Services.Configure<VietQrOptions>(config.GetSection("VietQr"));
 builder.Services.Configure<JwtOptions>(config.GetSection("Jwt"));
 var jwt = config.GetSection("Jwt").Get<JwtOptions>() ?? new JwtOptions();
 if (jwt.Key.Length < 32)

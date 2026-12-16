@@ -1,9 +1,11 @@
 using Chobay.Api.DTOs;
+using Chobay.Api.Infrastructure;
 using Chobay.Api.Repositories;
 using Chobay.Domain.Admin;
 using Chobay.Domain.Common;
 using Chobay.Domain.Orders;
 using Chobay.Domain.Trust;
+using Microsoft.Extensions.Options;
 
 namespace Chobay.Api.Services;
 
@@ -12,6 +14,7 @@ public interface IOrderService
     Task<List<OrderSummaryDto>> GetMyOrdersAsync(int buyerId);
     Task<OrderDetailDto?> GetByIdAsync(int id, int userId, AdminPermission permissions);
     Task<PayResponse?> PayAsync(int id, int buyerId, PayRequest req, string? idempotencyKey);
+    Task<PayResponse?> ConfirmBankTransferAsync(int orderId, ConfirmBankTransferRequest req);
     Task<bool> CancelAsync(int id, int userId, AdminPermission permissions, CancelOrderRequest req);
     Task<List<OrderSummaryDto>> GetSellerOrdersAsync(int sellerId, OrderStatus? status);
     Task<bool> ShipAsync(int id, int sellerId, ShipOrderRequest req);
@@ -26,6 +29,7 @@ public class OrderService(
     IFeedbackRepository feedbacks,
     IListingRepository listings,
     IUserRepository users,
+    IOptions<VietQrOptions> vietQrOptions,
     TimeProvider clock) : IOrderService
 {
     public async Task<List<OrderSummaryDto>> GetMyOrdersAsync(int buyerId)
@@ -46,6 +50,21 @@ public class OrderService(
         var names = await users.GetDisplayNamesAsync([order.BuyerId, order.SellerId]);
         var payment = await payments.FindLatestSucceededByOrderAsync(order.Id);
         var feedbackList = await feedbacks.GetByOrderAsync(order.Id);
+
+        VietQrInfoDto? vietQr = null;
+        if (order.Status == OrderStatus.PendingPayment)
+        {
+            var opt = vietQrOptions.Value;
+            var content = VietQrTransferRules.BuildTransferContent(order.Id);
+            vietQr = new VietQrInfoDto(
+                opt.BankCode,
+                opt.BankName,
+                opt.AccountNo,
+                opt.AccountName,
+                order.Total,
+                content,
+                opt.BuildQrImageUrl(order.Total, content));
+        }
 
         return new OrderDetailDto(
             order.Id,
@@ -69,7 +88,8 @@ public class OrderService(
             order.CancelledAtUtc,
             order.Items.Select(i => new OrderItemDto(i.ListingId, i.TitleSnapshot, i.UnitPrice, i.Quantity, i.LineTotal)).ToList(),
             payment is null ? null : new PaymentDto(payment.Id, payment.ProviderTxnId, payment.Method, payment.Amount, payment.CreatedAtUtc),
-            feedbackList.Select(f => new FeedbackDto(f.Id, f.FromUserId, f.ToUserId, f.Direction, f.Rating, f.Comment, f.CreatedAtUtc)).ToList());
+            feedbackList.Select(f => new FeedbackDto(f.Id, f.FromUserId, f.ToUserId, f.Direction, f.Rating, f.Comment, f.CreatedAtUtc)).ToList(),
+            vietQr);
     }
 
     public async Task<PayResponse?> PayAsync(int id, int buyerId, PayRequest req, string? idempotencyKey)
@@ -78,22 +98,56 @@ public class OrderService(
             throw new DomainException("payment.idempotency_key_required", "Thiếu header Idempotency-Key");
 
         var key = idempotencyKey.Trim();
-        var order = await orders.FindByIdWithItemsAsync(id);
+        var order = await orders.FindByIdWithItemsAsync(id, asNoTracking: true);
         if (order is null || order.BuyerId != buyerId) return null;
 
-        // Idempotency: nếu đã xử lý với cùng Idempotency-Key cho đơn này → trả lại kết quả cũ.
-        var existing = await payments.FindByIdempotencyKeyAsync(key);
+        return await ExecutePaymentAsync(
+            order,
+            expectedAmount: order.Total,
+            method: req.Method,
+            idempotencyKey: key,
+            providerTxnId: $"CBP-{Guid.NewGuid():N}"[..14].ToUpperInvariant(),
+            expiredMessage: "Đơn hàng đã quá hạn thanh toán 15 phút và đã được huỷ tự động");
+    }
+
+    public async Task<PayResponse?> ConfirmBankTransferAsync(int orderId, ConfirmBankTransferRequest req)
+    {
+        var bankTxnId = VietQrTransferRules.NormalizeBankTransactionId(req.BankTransactionId);
+        var idemKey = VietQrTransferRules.BuildIdempotencyKey(bankTxnId);
+
+        var order = await orders.FindByIdWithItemsAsync(orderId, asNoTracking: true);
+        if (order is null) return null;
+
+        return await ExecutePaymentAsync(
+            order,
+            expectedAmount: req.ReceivedAmount,
+            method: PaymentMethod.VietQr,
+            idempotencyKey: idemKey,
+            providerTxnId: bankTxnId,
+            expiredMessage: "Đơn hàng đã quá hạn thanh toán 15 phút và đã được huỷ tự động. Nếu khách đã chuyển khoản muộn, vui lòng hoàn tiền thủ công cho khách.");
+    }
+
+    private async Task<PayResponse> ExecutePaymentAsync(
+        Order order,
+        decimal expectedAmount,
+        PaymentMethod method,
+        string idempotencyKey,
+        string providerTxnId,
+        string expiredMessage)
+    {
+        // Idempotency: nếu đã xử lý với cùng Idempotency-Key cho đơn này → trả lại kết quả cũ; khác đơn → 409 chống dùng lại mã giao dịch.
+        var existing = await payments.FindByIdempotencyKeyAsync(idempotencyKey);
         if (existing is not null)
         {
             if (existing.OrderId != order.Id)
-                throw new DomainException("payment.duplicate_key", "Idempotency-Key đã được dùng cho đơn hàng khác");
+                throw new DomainException("payment.duplicate_key", "Mã giao dịch / Idempotency-Key đã được dùng cho đơn hàng khác");
             return new PayResponse(existing.Id, existing.ProviderTxnId);
         }
 
         var now = clock.GetUtcNow().UtcDateTime;
         await using var tx = await orders.BeginTransactionAsync();
 
-        // Chặn thanh toán nếu đơn đã quá hạn 15 phút; huỷ nguyên tử + hoàn kho ngay để tránh cạnh tranh với background job.
+        // Chặn xác nhận nếu đơn đã quá hạn 15 phút; huỷ nguyên tử + hoàn kho ngay để tránh giao nhầm hàng đã trả về kho.
         if (PaymentExpiryPolicy.IsExpired(order, now, PaymentExpiryPolicy.DefaultWindow))
         {
             var cancelled = await orders.TryCancelPendingAtomicAsync(order.Id, "Quá hạn thanh toán 15 phút", now);
@@ -108,21 +162,29 @@ public class OrderService(
                 await tx.RollbackAsync();
             }
 
-            throw new DomainException("payment.order_expired", "Đơn hàng đã quá hạn thanh toán 15 phút và đã được huỷ tự động");
+            throw new DomainException("payment.order_expired", expiredMessage);
         }
 
-        // Server tự dùng order.Total, KHÔNG nhận số tiền từ client.
-        PaymentRules.EnsurePayable(order, order.Total);
+        // Kiểm tra trạng thái PendingPayment + khớp số tiền tuyệt đối theo Order.Total ở server.
+        PaymentRules.EnsurePayable(order, expectedAmount);
         order.MarkPaid(now);
+
+        // Chuyển trạng thái nguyên tử để tránh race condition với thao tác Huỷ đơn của buyer hoặc background job.
+        var marked = await orders.TryMarkPaidAtomicAsync(order.Id, now);
+        if (!marked)
+        {
+            await tx.RollbackAsync();
+            throw new DomainException("payment.order_not_payable", "Trạng thái đơn hàng vừa thay đổi, không thể xác nhận thanh toán");
+        }
 
         var payment = new Payment
         {
             OrderId = order.Id,
             Amount = order.Total,
-            Method = req.Method,
+            Method = method,
             Status = PaymentStatus.Succeeded,
-            IdempotencyKey = key,
-            ProviderTxnId = $"CBP-{Guid.NewGuid():N}"[..14].ToUpperInvariant(),
+            IdempotencyKey = idempotencyKey,
+            ProviderTxnId = providerTxnId,
             CreatedAtUtc = now,
         };
         await payments.AddAsync(payment);
@@ -135,11 +197,12 @@ public class OrderService(
         }
         catch (Exception ex) when (payments.IsUniqueConstraintViolation(ex))
         {
-            // Trường hợp 2 request song song gửi cùng lúc với cùng Idempotency-Key.
             await tx.RollbackAsync();
-            var retryExisting = await payments.FindByIdempotencyKeyAsync(key);
+            var retryExisting = await payments.FindByIdempotencyKeyAsync(idempotencyKey);
             if (retryExisting is not null && retryExisting.OrderId == order.Id)
                 return new PayResponse(retryExisting.Id, retryExisting.ProviderTxnId);
+            if (retryExisting is not null)
+                throw new DomainException("payment.duplicate_key", "Mã giao dịch / Idempotency-Key đã được dùng cho đơn hàng khác");
             throw;
         }
     }

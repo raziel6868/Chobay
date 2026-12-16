@@ -96,6 +96,15 @@ public record PaymentDto(
     decimal Amount,
     DateTime CreatedAtUtc);
 
+public record VietQrInfoDto(
+    string BankCode,
+    string BankName,
+    string AccountNo,
+    string AccountName,
+    decimal Amount,
+    string TransferContent,
+    string QrImageUrl);
+
 public record OrderDetailDto(
     int Id,
     int BuyerId,
@@ -118,9 +127,12 @@ public record OrderDetailDto(
     DateTime? CancelledAtUtc,
     List<OrderItemDto> Items,
     PaymentDto? Payment,
-    List<FeedbackDto> Feedbacks);
+    List<FeedbackDto> Feedbacks,
+    VietQrInfoDto? VietQr = null);
 
 public record PayRequest(PaymentMethod Method);
+
+public record ConfirmBankTransferRequest([Required, MaxLength(80)] string BankTransactionId, decimal ReceivedAmount);
 
 public record PayResponse(int PaymentId, string ProviderTxnId);
 

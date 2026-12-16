@@ -1,4 +1,5 @@
 @page "{id:int}"
+@using System.Globalization
 @using Chobay.Web.Services
 @model Chobay.Web.Pages.Orders.DetailModel
 @{
@@ -322,23 +323,58 @@ else
             <div class="p-4 small">
                 @if (o.Status == "PendingPayment" && isBuyer)
                 {
-                    var idemKey = Guid.NewGuid().ToString("N");
                     <div class="alert alert-warning py-2 px-3 mb-3">
                         <i class="bi bi-hourglass-split me-1"></i>
                         Hạn thanh toán: <strong>@VietnamTime.Format(o.CreatedAtUtc.AddMinutes(15))</strong>
                     </div>
-                    <form method="post" asp-page-handler="Pay" asp-route-id="@o.Id" class="mb-3">
-                        <input type="hidden" name="idempotencyKey" value="@idemKey" />
-                        <label class="form-label fw-semibold">Phương thức thanh toán</label>
-                        <div class="d-flex gap-2">
-                            <select name="method" class="form-select form-select-sm">
-                                <option value="ChobayPay">Ví ChobayPay</option>
-                            </select>
-                            <button type="submit" class="btn btn-sm btn-primary text-nowrap" data-disable-on-submit data-loading-text="Đang xử lý...">
-                                <i class="bi bi-credit-card me-1"></i>Thanh toán
-                            </button>
+
+                    @if (o.VietQr is { } qr)
+                    {
+                        <div class="border rounded-3 p-3 bg-light mb-3">
+                            <div class="fw-bold text-dark mb-2">
+                                <i class="bi bi-qr-code-scan text-primary me-1"></i>Chuyển khoản ngân hàng (VietQR)
+                            </div>
+                            <div class="text-center mb-3">
+                                <img src="@qr.QrImageUrl"
+                                     alt="Mã VietQR đơn #@o.Id"
+                                     class="img-fluid rounded-3 border bg-white p-2"
+                                     style="max-width: 240px;"
+                                     onerror="this.style.display='none'" />
+                            </div>
+                            <div class="d-flex flex-column gap-2">
+                                <div class="d-flex justify-content-between gap-2">
+                                    <span class="text-muted">Ngân hàng</span>
+                                    <strong class="text-end">@qr.BankName</strong>
+                                </div>
+                                <div class="d-flex justify-content-between align-items-center gap-2">
+                                    <span class="text-muted">Số tài khoản</span>
+                                    <span class="d-flex align-items-center gap-2">
+                                        <strong>@qr.AccountNo</strong>
+                                        <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" data-copy-text="@qr.AccountNo">Chép</button>
+                                    </span>
+                                </div>
+                                <div class="d-flex justify-content-between gap-2">
+                                    <span class="text-muted">Chủ tài khoản</span>
+                                    <strong class="text-end">@qr.AccountName</strong>
+                                </div>
+                                <div class="d-flex justify-content-between gap-2">
+                                    <span class="text-muted">Số tiền</span>
+                                    <strong class="text-primary fs-6">@qr.Amount.ToString("N0") đ</strong>
+                                </div>
+                                <div class="d-flex justify-content-between align-items-center gap-2">
+                                    <span class="text-muted">Nội dung CK</span>
+                                    <span class="d-flex align-items-center gap-2">
+                                        <code>@qr.TransferContent</code>
+                                        <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" data-copy-text="@qr.TransferContent">Chép</button>
+                                    </span>
+                                </div>
+                            </div>
+                            <div class="form-text mt-2">
+                                <i class="bi bi-info-circle me-1"></i>Vui lòng chuyển <strong>đúng số tiền</strong> và giữ nguyên <strong>nội dung chuyển khoản</strong>. Quản trị viên Chobay sẽ đối soát sao kê và xác nhận đơn sang trạng thái Đã thanh toán.
+                            </div>
                         </div>
-                    </form>
+                    }
+
                     <form method="post" asp-page-handler="Cancel" asp-route-id="@o.Id" class="pt-3 border-top">
                         <label class="form-label fw-semibold text-danger">Huỷ đơn hàng</label>
                         <div class="d-flex gap-2">
@@ -346,6 +382,37 @@ else
                             <button type="submit" class="btn btn-sm btn-outline-danger text-nowrap">Huỷ đơn</button>
                         </div>
                     </form>
+                }
+                else if (o.Status == "PendingPayment" && !isBuyer && !isSeller && Model.CanConfirmTransfer)
+                {
+                    <div class="alert alert-info py-2 px-3 mb-3">
+                        <i class="bi bi-bank me-1"></i>
+                        Đối soát chuyển khoản VietQR — Nội dung kỳ vọng: <code>CHOBAY DH@(o.Id)</code> · Số tiền: <strong>@o.Total.ToString("N0") đ</strong>
+                    </div>
+                    <div class="small text-muted mb-3">
+                        Hạn giữ tồn kho: <strong>@VietnamTime.Format(o.CreatedAtUtc.AddMinutes(15))</strong>
+                    </div>
+                    <form method="post" asp-page-handler="ConfirmBankTransfer" asp-route-id="@o.Id">
+                        <div class="mb-2">
+                            <label class="form-label fw-semibold" for="bankTransactionId">Mã giao dịch ngân hàng (Ref / FT...)</label>
+                            <input id="bankTransactionId" type="text" name="bankTransactionId" maxlength="80" class="form-control form-control-sm" placeholder="VD: FT261217000123" required />
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold" for="receivedAmount">Số tiền thực nhận (đ)</label>
+                            <input id="receivedAmount" type="number" name="receivedAmount" step="0.01" min="0.01"
+                                   value="@o.Total.ToString(CultureInfo.InvariantCulture)"
+                                   class="form-control form-control-sm" required />
+                        </div>
+                        <button type="submit" class="btn btn-sm btn-primary w-100 fw-semibold" data-disable-on-submit data-loading-text="Đang đối soát...">
+                            <i class="bi bi-check2-circle me-1"></i>Xác nhận đã nhận tiền (VietQR)
+                        </button>
+                    </form>
+                }
+                else if (o.Status == "PendingPayment" && !isBuyer)
+                {
+                    <div class="text-muted">
+                        Đơn hàng đang chờ người mua chuyển khoản VietQR và quản trị viên đối soát trước <strong>@VietnamTime.Format(o.CreatedAtUtc.AddMinutes(15))</strong>.
+                    </div>
                 }
                 else if (o.Status == "Paid" && isSeller)
                 {
@@ -418,3 +485,20 @@ else
         </div>
     </div>
 </div>
+
+@section Scripts {
+    <script>
+        document.querySelectorAll('[data-copy-text]').forEach(function (btn) {
+            btn.addEventListener('click', async function () {
+                const text = btn.getAttribute('data-copy-text');
+                if (!text || !navigator.clipboard) return;
+                try {
+                    await navigator.clipboard.writeText(text);
+                    const prev = btn.textContent;
+                    btn.textContent = 'Đã chép';
+                    setTimeout(function () { btn.textContent = prev; }, 1500);
+                } catch (_) { }
+            });
+        });
+    </script>
+}

@@ -12,6 +12,7 @@ public class DetailModel(ChobayApiClient api) : PageModel
     public int CurrentUserId => int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : 0;
     public int PermissionMask => int.TryParse(User.FindFirstValue(WebClaims.Permissions), out var p) ? p : 0;
     public bool CanResolveDisputes => (PermissionMask & 16) == 16;
+    public bool CanConfirmTransfer => (PermissionMask & 24) == 24;
 
     [BindProperty] public string Rating { get; set; } = "Positive";
     [BindProperty] public string? Comment { get; set; }
@@ -39,12 +40,17 @@ public class DetailModel(ChobayApiClient api) : PageModel
         return RedirectToPage(new { id });
     }
 
-    public async Task<IActionResult> OnPostPayAsync(int id, string method, string idempotencyKey)
+    public async Task<IActionResult> OnPostConfirmBankTransferAsync(int id, string bankTransactionId, decimal receivedAmount)
     {
-        var key = string.IsNullOrWhiteSpace(idempotencyKey) ? Guid.NewGuid().ToString("N") : idempotencyKey;
-        var res = await api.PayOrderAsync(id, string.IsNullOrWhiteSpace(method) ? "ChobayPay" : method, key);
+        if (string.IsNullOrWhiteSpace(bankTransactionId))
+        {
+            Error = "Vui lòng nhập mã giao dịch ngân hàng (FT...) để đối soát.";
+            return await OnGetAsync(id);
+        }
+
+        var res = await api.ConfirmBankTransferAsync(id, bankTransactionId.Trim(), receivedAmount);
         if (!res.Ok) { Error = res.Error; return await OnGetAsync(id); }
-        TempData["Flash"] = $"Thanh toán đơn #{id} thành công (Mã giao dịch: {res.Data?.ProviderTxnId}).";
+        TempData["Flash"] = $"Đã xác nhận chuyển khoản VietQR cho đơn #{id} (Mã giao dịch: {res.Data?.ProviderTxnId}).";
         return RedirectToPage(new { id });
     }
 
@@ -92,7 +98,8 @@ public class DetailModel(ChobayApiClient api) : PageModel
 
     public static string PaymentMethodLabel(string method) => method switch
     {
-        "ChobayPay" => "Ví ChobayPay",
+        "VietQr" => "Chuyển khoản ngân hàng (VietQR)",
+        "ChobayPay" => "Thanh toán trực tuyến (ChobayPay)",
         "CashOnDelivery" => "Thanh toán khi nhận hàng (COD)",
         _ => method,
     };

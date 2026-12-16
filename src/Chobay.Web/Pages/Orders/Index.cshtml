@@ -39,7 +39,6 @@ else
     <div class="d-flex flex-column gap-3">
         @foreach (var o in Model.Orders)
         {
-            var idemKey = Guid.NewGuid().ToString("N");
             <div class="chobay-card overflow-hidden">
                 <div class="px-3 py-2 bg-light border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
                     <div class="d-flex flex-wrap align-items-center gap-2 small">
@@ -100,16 +99,9 @@ else
 
                             @if (o.Status == "PendingPayment")
                             {
-                                <form method="post" asp-page-handler="Pay" class="d-flex flex-wrap align-items-center gap-1">
-                                    <input type="hidden" name="orderId" value="@o.Id" />
-                                    <input type="hidden" name="idempotencyKey" value="@idemKey" />
-                                    <select name="method" class="form-select form-select-sm" style="width: auto;" aria-label="Phương thức thanh toán">
-                                        <option value="ChobayPay">Ví ChobayPay</option>
-                                    </select>
-                                    <button type="submit" class="btn btn-sm btn-primary" data-disable-on-submit data-loading-text="Đang xử lý...">
-                                        <i class="bi bi-credit-card me-1"></i>Thanh toán
-                                    </button>
-                                </form>
+                                <a class="btn btn-sm btn-primary" asp-page="/Orders/Detail" asp-route-id="@o.Id">
+                                    <i class="bi bi-qr-code-scan me-1"></i>Thanh toán VietQR
+                                </a>
 
                                 <form method="post" asp-page-handler="Cancel" class="d-flex align-items-center gap-1">
                                     <input type="hidden" name="orderId" value="@o.Id" />

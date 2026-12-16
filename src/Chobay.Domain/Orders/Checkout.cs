@@ -67,7 +67,30 @@ public static class PaymentExpiryPolicy
         => order.Status == OrderStatus.PendingPayment && nowUtc >= order.CreatedAtUtc + window;
 }
 
-public enum PaymentMethod { ChobayPay = 0, CashOnDelivery = 1 }
+public enum PaymentMethod { ChobayPay = 0, CashOnDelivery = 1, VietQr = 2 }
+
+public static class VietQrTransferRules
+{
+    public const int MaxBankTransactionLength = 80;
+
+    /// <summary>
+    /// Nội dung chuyển khoản NAPAS 247 ngắn gọn, ASCII không dấu (&lt;= 25 ký tự) để app ngân hàng không cắt chuỗi khi đối soát.
+    /// </summary>
+    public static string BuildTransferContent(int orderId) => $"CHOBAY DH{orderId}";
+
+    /// <summary>
+    /// Chuẩn hoá mã giao dịch ngân hàng do kế toán/Admin nhập khi đối soát. Rỗng hoặc &gt; 80 ký tự → "payment.bank_ref_required".
+    /// </summary>
+    public static string NormalizeBankTransactionId(string? bankTransactionId)
+    {
+        var clean = (bankTransactionId ?? "").Trim().ToUpperInvariant();
+        if (string.IsNullOrEmpty(clean) || clean.Length > MaxBankTransactionLength)
+            throw new DomainException("payment.bank_ref_required", "Vui lòng nhập mã giao dịch ngân hàng hợp lệ (1–80 ký tự)");
+        return clean;
+    }
+
+    public static string BuildIdempotencyKey(string normalizedBankTxnId) => $"vietqr:{normalizedBankTxnId}";
+}
 
 public enum PaymentStatus { Succeeded = 0, Failed = 1 }
 

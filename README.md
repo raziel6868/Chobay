@@ -163,7 +163,7 @@ flowchart TB
 | BR-CAT-03 | Giá theo thời gian (thực thể yếu), giá hẹn giờ, "giá trước đó" | 1 |
 | BR-CHK-01 | Giỏ hàng lưu trên server | 2 |
 | BR-CHK-02 | Checkout tách đơn theo seller, combined shipping, giữ hàng nguyên tử (không oversell) | 2 |
-| BR-PAY-01 | Thanh toán trực tuyến trước khi giao (ChobayPay, Idempotency-Key, server tự tính số tiền; không hỗ trợ COD qua vận chuyển theo chuẩn eBay) | 2 |
+| BR-PAY-01 | Thanh toán chuyển khoản VietQR + Admin đối soát (xác thực khớp số tiền, mã FT chống trùng, giữ tương thích API `ChobayPay` + `Idempotency-Key`, không hỗ trợ COD) | 2 (+3) |
 | BR-ORD-01 | Máy trạng thái đơn hàng | 2 (+3) |
 | BR-ORD-02 | Huỷ đơn, hoàn kho, tự huỷ đơn quá 15 phút chưa thanh toán (BackgroundService) | 2 |
 | BR-ORD-03 | Giao hàng (mã vận đơn), nhận hàng, tự hoàn tất sau 7 ngày, chống IDOR | 3 |
@@ -209,6 +209,7 @@ Mọi lỗi trả về dạng ProblemDetails có `code`. Các mã lỗi được
 | POST | `/api/admin/users/{id}/lock` · `/unlock` | cần bit `ManageUsers`, không có → 403 |
 | GET | `/api/admin/dashboard` | cần bit `ViewDashboard` |
 | POST | `/api/admin/listings/{id}/hide` | cần bit `ModerateListings` |
+| POST | `/api/admin/orders/{id}/confirm-transfer` | `{bankTransactionId,receivedAmount}` → 200 `{paymentId,providerTxnId}`; cần bit `ViewAllOrders \| ResolveDisputes` |
 
 ## 5. Quy trình TDD
 

@@ -133,6 +133,15 @@ public record FeedbackDto(
 
 public record PaymentDto(int PaymentId, string ProviderTxnId, string Method, decimal Amount, DateTime CreatedAtUtc);
 
+public record VietQrInfoDto(
+    string BankCode,
+    string BankName,
+    string AccountNo,
+    string AccountName,
+    decimal Amount,
+    string TransferContent,
+    string QrImageUrl);
+
 public record OrderDetailDto(
     int Id,
     int BuyerId,
@@ -155,7 +164,8 @@ public record OrderDetailDto(
     DateTime? CancelledAtUtc,
     List<OrderItemDto> Items,
     PaymentDto? Payment,
-    List<FeedbackDto> Feedbacks);
+    List<FeedbackDto> Feedbacks,
+    VietQrInfoDto? VietQr = null);
 
 public record FeedbackSummaryDto(int Positive, int Neutral, int Negative, int Score, decimal? PositivePercent);
 
