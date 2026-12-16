@@ -1,7 +1,10 @@
 using Chobay.Api.Auth;
 using Chobay.Api.DTOs;
+using Chobay.Api.Infrastructure;
 using Chobay.Api.Services;
 using Chobay.Domain.Admin;
+using Chobay.Domain.Common;
+using Chobay.Domain.Listings;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -9,7 +12,7 @@ namespace Chobay.Api.Controllers;
 
 [ApiController]
 [Route("api/listings")]
-public class ListingsController(IListingService listings) : ControllerBase
+public class ListingsController(IListingService listings, IListingImageStorage imageStorage) : ControllerBase
 {
     [Authorize]
     [HttpPost]
@@ -48,6 +51,46 @@ public class ListingsController(IListingService listings) : ControllerBase
     [HttpDelete("{id:int}/prices")]
     public async Task<IActionResult> CancelScheduledPrice(int id, [FromQuery] DateTime effectiveFromUtc)
         => await listings.CancelScheduledPriceAsync(id, User.GetUserId(), effectiveFromUtc) ? NoContent() : NotFound();
+
+    [Authorize]
+    [HttpPost("{id:int}/images")]
+    [RequestSizeLimit(26 * 1024 * 1024)]
+    public async Task<ActionResult<List<ListingImageDto>>> UploadImages(int id, [FromForm] List<IFormFile> files, CancellationToken ct)
+    {
+        if (files is null || files.Count == 0)
+            throw new DomainException("image.required", "Vui lòng chọn ít nhất 1 tệp ảnh");
+
+        var inputs = new List<UploadedImageInput>(files.Count);
+        foreach (var file in files)
+        {
+            if (file.Length <= 0 || file.Length > ListingImageRules.MaxFileSizeBytes)
+                throw new DomainException("image.invalid_size", "Mỗi ảnh phải có dung lượng từ 1 byte đến tối đa 5 MB");
+
+            await using var ms = new MemoryStream((int)file.Length);
+            await file.CopyToAsync(ms, ct);
+            inputs.Add(new UploadedImageInput(file.FileName, ms.ToArray()));
+        }
+
+        var result = await listings.UploadImagesAsync(id, User.GetUserId(), inputs, ct);
+        return result is null ? NotFound() : Ok(result);
+    }
+
+    [Authorize]
+    [HttpDelete("{id:int}/images/{imageId:int}")]
+    public async Task<IActionResult> DeleteImage(int id, int imageId)
+        => await listings.DeleteImageAsync(id, User.GetUserId(), imageId) ? NoContent() : NotFound();
+
+    [AllowAnonymous]
+    [HttpGet("/api/uploads/listings/{fileName}")]
+    public IActionResult GetUploadedImage(string fileName)
+    {
+        if (!imageStorage.TryResolveFile(fileName, out var physicalPath, out var contentType))
+            return NotFound();
+
+        Response.Headers.Append("X-Content-Type-Options", "nosniff");
+        Response.Headers.Append("Cache-Control", "public, max-age=86400");
+        return PhysicalFile(physicalPath, contentType);
+    }
 
     [AllowAnonymous]
     [HttpGet("{id:int}")]

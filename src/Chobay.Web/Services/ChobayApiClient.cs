@@ -166,6 +166,35 @@ public class ChobayApiClient(HttpClient http)
         return DeleteAsync<object>($"api/listings/{listingId}/prices?effectiveFromUtc={Uri.EscapeDataString(utc.ToString("O"))}");
     }
 
+    public async Task<ApiResult<List<ListingImageDto>>> UploadListingImagesAsync(int listingId, IEnumerable<IFormFile> files)
+    {
+        using var form = new MultipartFormDataContent();
+        foreach (var file in files)
+        {
+            if (file.Length <= 0) continue;
+            var content = new StreamContent(file.OpenReadStream());
+            if (!string.IsNullOrWhiteSpace(file.ContentType))
+                content.Headers.ContentType = MediaTypeHeaderValue.Parse(file.ContentType);
+            form.Add(content, "files", file.FileName);
+        }
+
+        return await SendAndReadAsync<List<ListingImageDto>>(() => http.PostAsync($"api/listings/{listingId}/images", form));
+    }
+
+    public Task<ApiResult<object>> DeleteListingImageAsync(int listingId, int imageId)
+        => DeleteAsync<object>($"api/listings/{listingId}/images/{imageId}");
+
+    public async Task<(byte[] Bytes, string ContentType)?> GetUploadedListingImageAsync(string fileName, CancellationToken ct = default)
+    {
+        using var res = await SendSafeAsync(() => http.GetAsync($"api/uploads/listings/{Uri.EscapeDataString(fileName)}", ct));
+        if (res is null || !res.IsSuccessStatusCode)
+            return null;
+
+        var bytes = await res.Content.ReadAsByteArrayAsync(ct);
+        var contentType = res.Content.Headers.ContentType?.MediaType ?? "application/octet-stream";
+        return (bytes, contentType);
+    }
+
     // ------------------------------------------------------------ Giỏ hàng & Thanh toán
     public Task<ApiResult<List<AddressDto>>> GetAddressesAsync()
         => GetAsync<List<AddressDto>>("api/addresses");

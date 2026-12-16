@@ -128,7 +128,7 @@
                 <span class="small text-muted">Lưu dưới dạng bản nháp để kiểm tra trước khi đăng bán</span>
             </div>
             <div class="card-body">
-                <form method="post" asp-page-handler="CreateListing" class="row g-3">
+                <form method="post" asp-page-handler="CreateListing" enctype="multipart/form-data" class="row g-3">
                     <div class="col-md-5">
                         <label class="form-label small fw-medium">Tiêu đề sản phẩm</label>
                         <input asp-for="NewListing.Title" class="form-control form-control-sm" placeholder="VD: Tai nghe Sony WH-1000XM4 chính hãng" required maxlength="120" />
@@ -166,6 +166,10 @@
                     <div class="col-md-6">
                         <label class="form-label small fw-medium">Mô tả chi tiết</label>
                         <input asp-for="NewListing.Description" class="form-control form-control-sm" placeholder="Mô tả tình trạng ngoại hình, phụ kiện đi kèm, bảo hành..." />
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small fw-medium" for="NewListingImages">Ảnh sản phẩm (1–5 ảnh JPG/PNG/WebP, tối đa 5 MB/ảnh)</label>
+                        <input id="NewListingImages" name="NewListingImages" type="file" accept=".jpg,.jpeg,.png,.webp" multiple required class="form-control form-control-sm" />
                     </div>
                     <div class="col-12 d-flex justify-content-end gap-2">
                         <button type="button" class="btn btn-sm btn-light border" data-bs-toggle="collapse" data-bs-target="#createListingCollapse">Thu gọn</button>
@@ -214,9 +218,10 @@
                                 .Where(p => p.EffectiveFromUtc <= nowUtc)
                                 .OrderByDescending(p => p.EffectiveFromUtc)
                                 .ToList();
+                            var images = l.Images ?? [];
                             <tr>
                                 <td>
-                                    <div class="d-flex align-items-center gap-2">
+                                    <div class="d-flex align-items-start gap-2">
                                         @if (!string.IsNullOrWhiteSpace(l.ThumbnailUrl))
                                         {
                                             <img src="@l.ThumbnailUrl" alt="@l.Title" class="rounded-3 border flex-shrink-0"
@@ -234,6 +239,54 @@
                                             <div class="text-muted" style="font-size: 0.78rem;">
                                                 @l.CategoryName · @Chobay.Web.Pages.Seller.IndexModel.ConditionLabel(l.Condition) · Ship @l.ShippingFee.ToString("N0") đ
                                             </div>
+                                            <details class="mt-1" style="font-size: 0.74rem;">
+                                                <summary class="text-primary" style="cursor: pointer;">Quản lý ảnh (@images.Count/5)</summary>
+                                                <div class="mt-2 p-2 rounded-2 bg-light border">
+                                                    @if (images.Count == 0)
+                                                    {
+                                                        <div class="text-muted mb-2">Chưa có ảnh nào. Hãy tải ảnh lên trước khi đăng bán.</div>
+                                                    }
+                                                    else
+                                                    {
+                                                        <div class="d-flex flex-wrap gap-2 mb-2">
+                                                            @for (var imgIdx = 0; imgIdx < images.Count; imgIdx++)
+                                                            {
+                                                                var img = images[imgIdx];
+                                                                var isSolePublished = l.Status == "Published" && images.Count <= 1;
+                                                                <div class="border rounded-2 bg-white p-1 d-flex flex-column align-items-center gap-1" style="width: 64px;">
+                                                                    <img src="@img.Url" alt="@l.Title" class="rounded-1" style="width: 48px; height: 36px; object-fit: cover;" />
+                                                                    @if (imgIdx == 0)
+                                                                    {
+                                                                        <span class="badge bg-primary-subtle text-primary" style="font-size: 0.62rem;">Ảnh chính</span>
+                                                                    }
+                                                                    @if (l.Status != "Ended")
+                                                                    {
+                                                                        <form method="post" asp-page-handler="DeleteImage">
+                                                                            <input type="hidden" name="id" value="@l.Id" />
+                                                                            <input type="hidden" name="imageId" value="@img.Id" />
+                                                                            <button type="submit"
+                                                                                    class="btn btn-outline-danger py-0 px-1"
+                                                                                    style="font-size: 0.65rem;"
+                                                                                    disabled="@isSolePublished"
+                                                                                    title="@(isSolePublished ? "Tin đang bán cần ít nhất 1 ảnh; hãy tải ảnh mới lên trước khi xoá" : "Xoá ảnh này")">
+                                                                                Xoá
+                                                                            </button>
+                                                                        </form>
+                                                                    }
+                                                                </div>
+                                                            }
+                                                        </div>
+                                                    }
+                                                    @if (l.Status != "Ended" && images.Count < 5)
+                                                    {
+                                                        <form method="post" asp-page-handler="UploadImages" enctype="multipart/form-data" class="d-flex flex-wrap gap-1 align-items-center">
+                                                            <input type="hidden" name="id" value="@l.Id" />
+                                                            <input type="file" name="files" accept=".jpg,.jpeg,.png,.webp" multiple required class="form-control form-control-sm" style="max-width: 190px;" />
+                                                            <button type="submit" class="btn btn-sm btn-outline-primary py-0 px-2">Tải ảnh</button>
+                                                        </form>
+                                                    }
+                                                </div>
+                                            </details>
                                         </div>
                                     </div>
                                 </td>

@@ -585,4 +585,155 @@ public class BusinessAuditRegressionTests(ApiFactory api)
         Assert.Equal(OrderStatus.Cancelled, await api.Db(db => db.Orders.Where(o => o.Id == orderId).Select(o => o.Status).SingleAsync()));
         Assert.Equal(3, await api.Db(db => db.Listings.Where(l => l.Id == listingId).Select(l => l.Stock.Raw).SingleAsync()));
     }
+
+    [Fact]
+    public async Task Audit_listing_image_upload_validates_magic_bytes_serves_file_and_enforces_published_min_one_image()
+    {
+        var seller = await api.LoginAs("techcorner.vn@gmail.com");
+        var stranger = await api.LoginAs("docuhanoi.shop@gmail.com");
+        var catId = await api.Db(db => db.Categories.Where(c => c.Name != "Sách").Select(c => c.Id).FirstAsync());
+
+        var createRes = await seller.PostAsJsonAsync("/api/listings", new
+        {
+            categoryId = catId,
+            title = "Tin kiểm thử upload ảnh bảo mật",
+            description = "Mô tả",
+            condition = "New",
+            price = 450_000m,
+            quantity = 3,
+            shippingFee = 15_000m,
+        });
+        Assert.Equal(HttpStatusCode.Created, createRes.StatusCode);
+        var listingId = (await HttpAssert.Json(createRes)).GetProperty("id").GetInt32();
+
+        // Tạo draft qua API không được tự gán ảnh hardcode theo CategoryId.
+        var initialDetail = await HttpAssert.Json(await seller.GetAsync($"/api/listings/{listingId}"));
+        Assert.Equal(0, initialDetail.GetProperty("images").GetArrayLength());
+
+        var uploadedUrls = new List<string>();
+        try
+        {
+            // 1. Giả mạo đuôi .jpg bằng nội dung HTML script -> phải bị chặn 400 image.invalid_type.
+            using (var spoofForm = new MultipartFormDataContent())
+            {
+                spoofForm.Add(new ByteArrayContent(System.Text.Encoding.UTF8.GetBytes("<html><script>alert(1)</script></html>")), "files", "evil.jpg");
+                var spoofRes = await seller.PostAsync($"/api/listings/{listingId}/images", spoofForm);
+                Assert.Equal(HttpStatusCode.BadRequest, spoofRes.StatusCode);
+                Assert.Equal("image.invalid_type", await HttpAssert.ProblemCode(spoofRes));
+            }
+
+            // 2. Upload ảnh PNG hợp lệ (magic bytes 89 50 4E 47 0D 0A 1A 0A...).
+            var validPng = new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D };
+            int img1Id;
+            string img1Url;
+            using (var pngForm = new MultipartFormDataContent())
+            {
+                pngForm.Add(new ByteArrayContent(validPng), "files", "photo1.png");
+                var uploadRes = await seller.PostAsync($"/api/listings/{listingId}/images", pngForm);
+                Assert.Equal(HttpStatusCode.OK, uploadRes.StatusCode);
+                var arr = await HttpAssert.Json(uploadRes);
+                Assert.Equal(1, arr.GetArrayLength());
+                img1Id = arr[0].GetProperty("id").GetInt32();
+                img1Url = arr[0].GetProperty("url").GetString()!;
+                Assert.StartsWith("/uploads/listings/", img1Url);
+                Assert.EndsWith(".png", img1Url);
+                uploadedUrls.Add(img1Url);
+            }
+
+            // Phục vụ tệp ảnh qua controller kèm header X-Content-Type-Options: nosniff.
+            var fileName1 = Path.GetFileName(img1Url);
+            var serveRes = await api.Anonymous().GetAsync($"/api/uploads/listings/{fileName1}");
+            Assert.Equal(HttpStatusCode.OK, serveRes.StatusCode);
+            Assert.Equal("image/png", serveRes.Content.Headers.ContentType?.MediaType);
+            Assert.True(serveRes.Headers.TryGetValues("X-Content-Type-Options", out var nosniff) && nosniff.Contains("nosniff"));
+
+            // Chặn IDOR người lạ upload hoặc xoá ảnh.
+            using (var strangerForm = new MultipartFormDataContent())
+            {
+                strangerForm.Add(new ByteArrayContent(validPng), "files", "hack.png");
+                Assert.Equal(HttpStatusCode.NotFound, (await stranger.PostAsync($"/api/listings/{listingId}/images", strangerForm)).StatusCode);
+            }
+            Assert.Equal(HttpStatusCode.NotFound, (await stranger.DeleteAsync($"/api/listings/{listingId}/images/{img1Id}")).StatusCode);
+
+            // 3. Sau khi Publish: không được xoá ảnh cuối cùng -> 409 listing.image_required.
+            Assert.Equal(HttpStatusCode.NoContent, (await seller.PostAsync($"/api/listings/{listingId}/publish", null)).StatusCode);
+            var delSoleRes = await seller.DeleteAsync($"/api/listings/{listingId}/images/{img1Id}");
+            Assert.Equal(HttpStatusCode.Conflict, delSoleRes.StatusCode);
+            Assert.Equal("listing.image_required", await HttpAssert.ProblemCode(delSoleRes));
+
+            // 4. Upload ảnh JPEG thứ 2 -> được phép xoá ảnh #1 và ảnh #2 tự sắp lại SortOrder = 0.
+            var validJpg = new byte[] { 0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 0x4A, 0x46, 0x49, 0x46 };
+            using (var jpgForm = new MultipartFormDataContent())
+            {
+                jpgForm.Add(new ByteArrayContent(validJpg), "files", "photo2.jpg");
+                var upload2Res = await seller.PostAsync($"/api/listings/{listingId}/images", jpgForm);
+                Assert.Equal(HttpStatusCode.OK, upload2Res.StatusCode);
+                var arr2 = await HttpAssert.Json(upload2Res);
+                Assert.Equal(2, arr2.GetArrayLength());
+                uploadedUrls.Add(arr2[1].GetProperty("url").GetString()!);
+            }
+
+            Assert.Equal(HttpStatusCode.NoContent, (await seller.DeleteAsync($"/api/listings/{listingId}/images/{img1Id}")).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await api.Anonymous().GetAsync($"/api/uploads/listings/{fileName1}")).StatusCode);
+
+            var afterDetail = await HttpAssert.Json(await api.Anonymous().GetAsync($"/api/listings/{listingId}"));
+            Assert.Equal(1, afterDetail.GetProperty("images").GetArrayLength());
+            Assert.Equal(0, afterDetail.GetProperty("images")[0].GetProperty("sortOrder").GetInt32());
+        }
+        finally
+        {
+            var root = new DirectoryInfo(AppContext.BaseDirectory);
+            while (root is not null && !File.Exists(Path.Combine(root.FullName, "Chobay.slnx")))
+                root = root.Parent;
+
+            var imgDir = root is null ? null : Path.Combine(root.FullName, "src", "Chobay.Api", "Uploads", "listings");
+            if (imgDir is not null && Directory.Exists(imgDir))
+            {
+                foreach (var url in uploadedUrls)
+                {
+                    var f = Path.Combine(imgDir, Path.GetFileName(url));
+                    if (File.Exists(f)) File.Delete(f);
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public async Task Audit_listing_image_upload_rejects_more_than_five_images_or_ended_listing()
+    {
+        var seller = await api.LoginAs("techcorner.vn@gmail.com");
+        var catId = await api.Db(db => db.Categories.Where(c => c.Name != "Sách").Select(c => c.Id).FirstAsync());
+
+        var createRes = await seller.PostAsJsonAsync("/api/listings", new
+        {
+            categoryId = catId,
+            title = "Tin kiểm thử giới hạn 5 ảnh và trạng thái Ended",
+            description = "Mô tả",
+            condition = "Used",
+            price = 250_000m,
+            quantity = 2,
+            shippingFee = 10_000m,
+        });
+        Assert.Equal(HttpStatusCode.Created, createRes.StatusCode);
+        var listingId = (await HttpAssert.Json(createRes)).GetProperty("id").GetInt32();
+
+        var validJpg = new byte[] { 0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10 };
+        using (var sixForm = new MultipartFormDataContent())
+        {
+            for (var i = 1; i <= 6; i++)
+                sixForm.Add(new ByteArrayContent(validJpg), "files", $"p{i}.jpg");
+            var res6 = await seller.PostAsync($"/api/listings/{listingId}/images", sixForm);
+            Assert.Equal(HttpStatusCode.BadRequest, res6.StatusCode);
+            Assert.Equal("listing.too_many_images", await HttpAssert.ProblemCode(res6));
+        }
+
+        Assert.Equal(HttpStatusCode.NoContent, (await seller.PostAsync($"/api/listings/{listingId}/end", null)).StatusCode);
+        using (var endedForm = new MultipartFormDataContent())
+        {
+            endedForm.Add(new ByteArrayContent(validJpg), "files", "p1.jpg");
+            var endedRes = await seller.PostAsync($"/api/listings/{listingId}/images", endedForm);
+            Assert.Equal(HttpStatusCode.Conflict, endedRes.StatusCode);
+            Assert.Equal("listing.invalid_transition", await HttpAssert.ProblemCode(endedRes));
+        }
+    }
 }

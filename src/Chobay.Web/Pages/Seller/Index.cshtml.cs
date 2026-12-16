@@ -27,6 +27,7 @@ public class IndexModel(ChobayApiClient api) : PageModel
     public int TotalStockQuantity => Listings.Where(l => l.Status != "Ended").Sum(l => l.Quantity);
 
     [BindProperty] public CreateListingInput NewListing { get; set; } = new();
+    [BindProperty] public List<IFormFile> NewListingImages { get; set; } = [];
 
     public class CreateListingInput
     {
@@ -44,6 +45,20 @@ public class IndexModel(ChobayApiClient api) : PageModel
     public async Task<IActionResult> OnPostCreateListingAsync()
     {
         Tab = "listings";
+        var validFiles = NewListingImages.Where(f => f.Length > 0).ToList();
+        if (validFiles.Count == 0)
+        {
+            Error = "Vui lòng tải lên ít nhất 1 ảnh sản phẩm (tối đa 5 ảnh, định dạng JPG/PNG/WebP).";
+            await LoadAsync();
+            return Page();
+        }
+        if (validFiles.Count > 5)
+        {
+            Error = "Mỗi sản phẩm chỉ được tải lên tối đa 5 ảnh.";
+            await LoadAsync();
+            return Page();
+        }
+
         var res = await api.CreateListingAsync(
             NewListing.CategoryId,
             NewListing.Title,
@@ -53,6 +68,37 @@ public class IndexModel(ChobayApiClient api) : PageModel
             NewListing.Quantity,
             NewListing.ShippingFee);
 
+        if (!res.Ok || res.Data is null)
+        {
+            Error = res.Error;
+            await LoadAsync();
+            return Page();
+        }
+
+        var uploadRes = await api.UploadListingImagesAsync(res.Data.Id, validFiles);
+        if (!uploadRes.Ok)
+        {
+            Error = $"Đã tạo bản nháp #{res.Data.Id} nhưng tải ảnh thất bại: {uploadRes.Error}. Vui lòng tải lại ảnh hợp lệ ở danh sách bên dưới.";
+            await LoadAsync();
+            return Page();
+        }
+
+        TempData["Flash"] = $"Đã tạo bản nháp sản phẩm #{res.Data.Id} kèm {validFiles.Count} ảnh. Bạn có thể bấm \"Đăng bán\" khi sẵn sàng.";
+        return RedirectToPage(new { Tab = "listings" });
+    }
+
+    public async Task<IActionResult> OnPostUploadImagesAsync(int id, List<IFormFile> files)
+    {
+        Tab = "listings";
+        var validFiles = files.Where(f => f.Length > 0).ToList();
+        if (validFiles.Count == 0)
+        {
+            Error = "Vui lòng chọn ít nhất 1 ảnh hợp lệ để tải lên.";
+            await LoadAsync();
+            return Page();
+        }
+
+        var res = await api.UploadListingImagesAsync(id, validFiles);
         if (!res.Ok)
         {
             Error = res.Error;
@@ -60,7 +106,22 @@ public class IndexModel(ChobayApiClient api) : PageModel
             return Page();
         }
 
-        TempData["Flash"] = $"Đã tạo bản nháp sản phẩm #{res.Data?.Id}. Bạn có thể bấm \"Đăng bán\" khi sẵn sàng.";
+        TempData["Flash"] = $"Đã tải thêm {validFiles.Count} ảnh cho tin đăng #{id}.";
+        return RedirectToPage(new { Tab = "listings" });
+    }
+
+    public async Task<IActionResult> OnPostDeleteImageAsync(int id, int imageId)
+    {
+        Tab = "listings";
+        var res = await api.DeleteListingImageAsync(id, imageId);
+        if (!res.Ok)
+        {
+            Error = res.Error;
+            await LoadAsync();
+            return Page();
+        }
+
+        TempData["Flash"] = $"Đã xoá ảnh của tin đăng #{id}.";
         return RedirectToPage(new { Tab = "listings" });
     }
 

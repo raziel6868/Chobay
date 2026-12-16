@@ -148,8 +148,17 @@
 
                 <div class="col-sm-6 col-lg-3">
                     <div class="card h-100 listing-card">
-                        <div class="position-relative">
-                            <img src="@(item.ThumbnailUrl ?? "/images/products/keychron-k2.jpg")" class="card-img-top" alt="@item.Title" />
+                        <div class="position-relative bg-light">
+                            @if (!string.IsNullOrWhiteSpace(item.ThumbnailUrl))
+                            {
+                                <img src="@item.ThumbnailUrl" class="card-img-top" alt="@item.Title" />
+                            }
+                            else
+                            {
+                                <div class="card-img-top d-flex align-items-center justify-content-center text-secondary" style="height: 200px;">
+                                    <i class="bi bi-image fs-1"></i>
+                                </div>
+                            }
                             @if (discountPct > 0)
                             {
                                 <span class="discount-badge-overlay">-@discountPct%</span>

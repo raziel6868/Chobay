@@ -67,6 +67,7 @@ public static class PaymentExpiryPolicy
         => order.Status == OrderStatus.PendingPayment && nowUtc >= order.CreatedAtUtc + window;
 }
 
+/// <summary>Phương thức thanh toán. Hiện hành trên hệ thống là VietQr; giá trị ChobayPay = 0 chỉ giữ lại để tương thích ngược cho API test cũ.</summary>
 public enum PaymentMethod { ChobayPay = 0, CashOnDelivery = 1, VietQr = 2 }
 
 public static class VietQrTransferRules

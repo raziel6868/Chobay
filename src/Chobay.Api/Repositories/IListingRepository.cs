@@ -9,6 +9,7 @@ public interface IListingRepository
     Task<Listing?> FindByIdWithDetailsAsync(int id);
     Task<Listing?> FindOwnedAsync(int id, int sellerId);
     Task<Listing?> FindOwnedWithPricesAsync(int id, int sellerId);
+    Task<Listing?> FindOwnedWithImagesAsync(int id, int sellerId);
     Task<List<Listing>> GetBySellerWithDetailsAsync(int sellerId);
     Task<List<Listing>> GetByIdsWithDetailsAsync(IEnumerable<int> ids);
     Task<List<Listing>> GetAllWithPricesAsync();

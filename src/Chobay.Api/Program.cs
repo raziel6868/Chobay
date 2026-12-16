@@ -51,6 +51,7 @@ builder.Services.AddSingleton<IAuthorizationPolicyProvider, PermissionPolicyProv
 builder.Services.AddSingleton<IAuthorizationHandler, PermissionAuthorizationHandler>();
 
 builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<IListingImageStorage, LocalListingImageStorage>();
 builder.Services.AddScoped<TokenService>();
 builder.Services.AddScoped<IPasswordHasher<User>, PasswordHasher<User>>();
 
@@ -97,7 +98,7 @@ builder.Services.AddRateLimiter(o =>
 // ---------------------------------------------------------------- MVC, OData, CSV, lỗi, OpenAPI
 builder.Services
     .AddControllers(o => o.OutputFormatters.Add(new CsvSalesReportOutputFormatter()))
-    // Enum ra/vào JSON dạng chữ ("Paid", "ChobayPay") cho dễ đọc thay vì số.
+    // Enum ra/vào JSON dạng chữ ("Paid", "VietQr") cho dễ đọc thay vì số.
     .AddJsonOptions(o => o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()))
     .AddOData(opt => opt
         .Select()

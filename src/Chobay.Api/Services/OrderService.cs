@@ -106,7 +106,7 @@ public class OrderService(
             expectedAmount: order.Total,
             method: req.Method,
             idempotencyKey: key,
-            providerTxnId: $"CBP-{Guid.NewGuid():N}"[..14].ToUpperInvariant(),
+            providerTxnId: $"FT-{Guid.NewGuid():N}"[..14].ToUpperInvariant(),
             expiredMessage: "Đơn hàng đã quá hạn thanh toán 15 phút và đã được huỷ tự động");
     }
 

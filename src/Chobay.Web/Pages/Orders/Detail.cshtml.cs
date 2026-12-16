@@ -98,8 +98,7 @@ public class DetailModel(ChobayApiClient api) : PageModel
 
     public static string PaymentMethodLabel(string method) => method switch
     {
-        "VietQr" => "Chuyển khoản ngân hàng (VietQR)",
-        "ChobayPay" => "Thanh toán trực tuyến (ChobayPay)",
+        "VietQr" or "ChobayPay" => "Chuyển khoản ngân hàng (VietQR)",
         "CashOnDelivery" => "Thanh toán khi nhận hàng (COD)",
         _ => method,
     };

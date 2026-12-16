@@ -67,7 +67,8 @@ public record SellerListingDto(
     decimal ShippingFee,
     DateTime CreatedAtUtc,
     string? ThumbnailUrl,
-    List<ListingPriceDto> PriceHistory);
+    List<ListingPriceDto> PriceHistory,
+    List<ListingImageDto>? Images = null);
 
 public record CreateListingResponse(int Id);
 

@@ -20,7 +20,8 @@ ASP.NET Core **Web API** + **Razor Pages** (Razor đóng vai client gọi API) +
 |---|---|
 | `admin.chobay@gmail.com` | Admin, quyền 127 (toàn quyền) |
 | `vanhanh.chobay@gmail.com` | Admin, quyền 9 (xem dashboard + xem mọi đơn) |
-| `cskh.chobay@gmail.com` | Admin, quyền 25 (xem dashboard + xem mọi đơn + phân xử khiếu nại) |
+| `cskh.chobay@gmail.com` | Admin, quyền 25 (xem dashboard + xem mọi đơn + phân xử khiếu nại & đối soát VietQR) |
+| `kiemduyet.chobay@gmail.com` | Admin, quyền 7 (xem dashboard + kiểm duyệt tin + quản lý user thường) |
 | `docuhanoi.shop@gmail.com` | Người bán đã xác minh (Đồ Cũ Hà Nội) |
 | `techcorner.vn@gmail.com` | Người bán đã xác minh (Tech Corner) |
 | `nhasachnho.vn@gmail.com` | Người bán đã xác minh (Nhà Sách Nhỏ) |
@@ -163,7 +164,7 @@ flowchart TB
 | BR-CAT-03 | Giá theo thời gian (thực thể yếu), giá hẹn giờ, "giá trước đó" | 1 |
 | BR-CHK-01 | Giỏ hàng lưu trên server | 2 |
 | BR-CHK-02 | Checkout tách đơn theo seller, combined shipping, giữ hàng nguyên tử (không oversell) | 2 |
-| BR-PAY-01 | Thanh toán chuyển khoản VietQR + Admin đối soát (xác thực khớp số tiền, mã FT chống trùng, giữ tương thích API `ChobayPay` + `Idempotency-Key`, không hỗ trợ COD) | 2 (+3) |
+| BR-PAY-01 | Thanh toán chuyển khoản VietQR + Admin đối soát (xác thực khớp số tiền, mã FT chống trùng, giữ tương thích API nội bộ + `Idempotency-Key`, không hỗ trợ COD) | 2 (+3) |
 | BR-ORD-01 | Máy trạng thái đơn hàng | 2 (+3) |
 | BR-ORD-02 | Huỷ đơn, hoàn kho, tự huỷ đơn quá 15 phút chưa thanh toán (BackgroundService) | 2 |
 | BR-ORD-03 | Giao hàng (mã vận đơn), nhận hàng, tự hoàn tất sau 7 ngày, chống IDOR | 3 |
@@ -181,6 +182,9 @@ Mọi lỗi trả về dạng ProblemDetails có `code`. Các mã lỗi được
 | POST | `/api/listings` | `{categoryId,title,description,condition,price,quantity,shippingFee}` → 201 `{id}`; chưa xác minh → 403 `seller.not_verified` |
 | POST | `/api/listings/{id}/publish` · `/pause` · `/resume` · `/end` | 204; không phải chủ tin → 404 |
 | POST | `/api/listings/{id}/prices` | `{price,effectiveFromUtc}` → 204 |
+| POST | `/api/listings/{id}/images` | `multipart/form-data` (`files`: 1–5 ảnh JPG/PNG/WebP ≤ 5MB, kiểm tra magic bytes) → 200 |
+| DELETE | `/api/listings/{id}/images/{imageId}` | 204 (tin `Published` không được xoá ảnh cuối) |
+| GET | `/api/uploads/listings/{fileName}` | Trả tệp ảnh đã upload (`X-Content-Type-Options: nosniff`) |
 | GET | `/api/listings/{id}` | `{id,title,description,condition,sellerId,sellerName,categoryId,currentPrice,previousPrice,quantity,isPurchasable,shippingFee,images}`; tin nháp hoặc đã kết thúc (với người không phải chủ) → 404 |
 | GET | `/api/seller/listings` | tin của tôi, mọi trạng thái |
 | GET | `/odata/Listings` | chỉ tin Published và đang bán; `$filter,$orderby,$top(≤50),$skip,$count,$select` |

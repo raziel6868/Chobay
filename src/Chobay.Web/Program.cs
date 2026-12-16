@@ -46,6 +46,14 @@ app.UseRouting();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapStaticAssets();
+app.MapGet("/uploads/listings/{fileName}", async (string fileName, ChobayApiClient api, HttpContext ctx, CancellationToken ct) =>
+{
+    var file = await api.GetUploadedListingImageAsync(fileName, ct);
+    if (file is null) return Results.NotFound();
+    ctx.Response.Headers.Append("X-Content-Type-Options", "nosniff");
+    ctx.Response.Headers.Append("Cache-Control", "public, max-age=86400");
+    return Results.File(file.Value.Bytes, file.Value.ContentType);
+});
 app.MapRazorPages().WithStaticAssets();
 
 app.Run();

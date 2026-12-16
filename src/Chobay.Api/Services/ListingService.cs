@@ -1,9 +1,12 @@
 using Chobay.Api.DTOs;
+using Chobay.Api.Infrastructure;
 using Chobay.Api.Repositories;
 using Chobay.Domain.Common;
 using Chobay.Domain.Listings;
 
 namespace Chobay.Api.Services;
+
+public record UploadedImageInput(string FileName, byte[] Content);
 
 public interface IListingService
 {
@@ -14,6 +17,8 @@ public interface IListingService
     Task<bool> EndAsync(int id, int sellerId);
     Task<bool> ChangePriceAsync(int id, int sellerId, ChangePriceRequest req);
     Task<bool> CancelScheduledPriceAsync(int id, int sellerId, DateTime effectiveFromUtc);
+    Task<List<ListingImageDto>?> UploadImagesAsync(int id, int sellerId, IReadOnlyList<UploadedImageInput> files, CancellationToken ct = default);
+    Task<bool> DeleteImageAsync(int id, int sellerId, int imageId);
     Task<ListingDetailDto?> GetDetailAsync(int id, int? callerId, bool canModerate = false);
     Task<List<SellerListingDto>> GetSellerListingsAsync(int sellerId);
     IQueryable<ListingODataDto> QueryCatalogOData();
@@ -23,6 +28,7 @@ public class ListingService(
     IListingRepository listings,
     IUserRepository users,
     ICategoryRepository categories,
+    IListingImageStorage imageStorage,
     TimeProvider clock) : IListingService
 {
     public async Task<int> CreateDraftAsync(int sellerId, CreateListingRequest req)
@@ -46,23 +52,6 @@ public class ListingService(
             req.Quantity,
             req.ShippingFee,
             now);
-
-        // Ảnh minh hoạ mặc định theo danh mục để hiển thị trên giao diện.
-        var defaultImageUrl = req.CategoryId switch
-        {
-            1 => "/images/products/iphone13.jpg",
-            2 => "/images/products/thinkpad.jpg",
-            3 => "/images/products/tech-books.jpg",
-            4 => "/images/products/levis-jacket.jpg",
-            5 => "/images/products/rice-cooker.jpg",
-            6 => "/images/products/orient-watch.jpg",
-            _ => "/images/products/keychron-k2.jpg",
-        };
-        listing.Images.Add(new ListingImage
-        {
-            Url = defaultImageUrl,
-            SortOrder = 0,
-        });
 
         await listings.AddAsync(listing);
         await listings.SaveChangesAsync();
@@ -140,6 +129,76 @@ public class ListingService(
         return true;
     }
 
+    public async Task<List<ListingImageDto>?> UploadImagesAsync(
+        int id,
+        int sellerId,
+        IReadOnlyList<UploadedImageInput> files,
+        CancellationToken ct = default)
+    {
+        var listing = await listings.FindOwnedWithImagesAsync(id, sellerId);
+        if (listing is null) return null;
+
+        if (listing.Status == ListingStatus.Ended)
+            throw new DomainException("listing.invalid_transition", "Không thể tải ảnh cho tin đã kết thúc");
+
+        if (files.Count == 0)
+            throw new DomainException("image.required", "Vui lòng chọn ít nhất 1 tệp ảnh");
+
+        if (listing.Images.Count + files.Count > ListingImageRules.MaxImagesPerListing)
+            throw new DomainException("listing.too_many_images", $"Mỗi tin đăng chỉ được lưu tối đa {ListingImageRules.MaxImagesPerListing} ảnh");
+
+        // Kiểm tra toàn bộ định dạng & magic bytes trước khi lưu bất kỳ tệp nào xuống đĩa.
+        var normalizedExts = new string[files.Count];
+        for (var i = 0; i < files.Count; i++)
+        {
+            normalizedExts[i] = ListingImageRules.ValidateAndNormalizeExtension(
+                files[i].FileName,
+                files[i].Content,
+                files[i].Content.Length);
+        }
+
+        var nextOrder = listing.Images.Count == 0 ? 0 : listing.Images.Max(i => i.SortOrder) + 1;
+        var savedUrls = new List<string>(files.Count);
+        try
+        {
+            for (var i = 0; i < files.Count; i++)
+            {
+                var url = await imageStorage.SaveAsync(files[i].Content, normalizedExts[i], ct);
+                savedUrls.Add(url);
+                listing.Images.Add(new ListingImage
+                {
+                    ListingId = listing.Id,
+                    Url = url,
+                    SortOrder = nextOrder + i,
+                });
+            }
+
+            await listings.SaveChangesAsync();
+        }
+        catch
+        {
+            foreach (var url in savedUrls)
+                imageStorage.DeleteIfUploaded(url);
+            throw;
+        }
+
+        return listing.Images
+            .OrderBy(i => i.SortOrder)
+            .Select(i => new ListingImageDto(i.Id, i.Url, i.SortOrder))
+            .ToList();
+    }
+
+    public async Task<bool> DeleteImageAsync(int id, int sellerId, int imageId)
+    {
+        var listing = await listings.FindOwnedWithImagesAsync(id, sellerId);
+        if (listing is null) return false;
+
+        var removed = listing.RemoveImage(imageId);
+        await listings.SaveChangesAsync();
+        imageStorage.DeleteIfUploaded(removed.Url);
+        return true;
+    }
+
     public async Task<ListingDetailDto?> GetDetailAsync(int id, int? callerId, bool canModerate = false)
     {
         var listing = await listings.FindByIdWithDetailsAsync(id);
@@ -187,24 +246,32 @@ public class ListingService(
         var categoryMap = await categories.GetNameMapAsync();
         var items = await listings.GetBySellerWithDetailsAsync(sellerId);
 
-        return items.Select(l => new SellerListingDto(
-            l.Id,
-            l.Title,
-            l.CategoryId,
-            categoryMap.GetValueOrDefault(l.CategoryId, ""),
-            l.Condition,
-            l.Status,
-            PriceSchedule.CurrentPrice(l.Prices, now),
-            PriceSchedule.PreviousPrice(l.Prices, now),
-            l.Stock.Quantity,
-            l.Stock.Raw,
-            l.Stock.IsActive,
-            l.IsPurchasable,
-            l.ShippingFee,
-            l.CreatedAtUtc,
-            l.Images.OrderBy(i => i.SortOrder).Select(i => i.Url).FirstOrDefault(),
-            l.Prices.OrderByDescending(p => p.EffectiveFromUtc).Select(p => new ListingPriceDto(p.Price, p.EffectiveFromUtc)).ToList()
-        )).ToList();
+        return items.Select(l =>
+        {
+            var imgs = l.Images
+                .OrderBy(i => i.SortOrder)
+                .Select(i => new ListingImageDto(i.Id, i.Url, i.SortOrder))
+                .ToList();
+
+            return new SellerListingDto(
+                l.Id,
+                l.Title,
+                l.CategoryId,
+                categoryMap.GetValueOrDefault(l.CategoryId, ""),
+                l.Condition,
+                l.Status,
+                PriceSchedule.CurrentPrice(l.Prices, now),
+                PriceSchedule.PreviousPrice(l.Prices, now),
+                l.Stock.Quantity,
+                l.Stock.Raw,
+                l.Stock.IsActive,
+                l.IsPurchasable,
+                l.ShippingFee,
+                l.CreatedAtUtc,
+                imgs.Select(i => i.Url).FirstOrDefault(),
+                l.Prices.OrderByDescending(p => p.EffectiveFromUtc).Select(p => new ListingPriceDto(p.Price, p.EffectiveFromUtc)).ToList(),
+                imgs);
+        }).ToList();
     }
 
     public IQueryable<ListingODataDto> QueryCatalogOData()

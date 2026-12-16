@@ -489,3 +489,7 @@ $RECYCLE.BIN/
 # Tài li?u tham kh?o c?a các nhóm khác – không dua vào repo
 /Tham khao/
 
+
+# ?nh s?n ph?m do ngu?i dùng upload lúc ch?y local (ch? gi? thu m?c .gitkeep; ?nh seed n?m ? wwwroot/images/products/)
+src/Chobay.Api/Uploads/listings/*
+!src/Chobay.Api/Uploads/listings/.gitkeep

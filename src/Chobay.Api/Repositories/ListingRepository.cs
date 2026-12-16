@@ -25,6 +25,11 @@ public class ListingRepository(ChobayDbContext db) : IListingRepository
             .Include(l => l.Prices)
             .SingleOrDefaultAsync(l => l.Id == id && l.SellerId == sellerId);
 
+    public Task<Listing?> FindOwnedWithImagesAsync(int id, int sellerId)
+        => db.Listings
+            .Include(l => l.Images)
+            .SingleOrDefaultAsync(l => l.Id == id && l.SellerId == sellerId);
+
     public Task<List<Listing>> GetBySellerWithDetailsAsync(int sellerId)
         => db.Listings
             .AsNoTracking()

@@ -138,8 +138,8 @@ public static class DbSeeder
 
         db.Payments.AddRange(new[] { completed1, completed2, completed3 }.Select(o => new Payment
         {
-            OrderId = o.Id, Amount = o.Total, Method = PaymentMethod.ChobayPay, Status = PaymentStatus.Succeeded,
-            IdempotencyKey = $"cbp-order-{o.Id:D6}", ProviderTxnId = $"CBP-{o.Id:D6}", CreatedAtUtc = o.PaidAtUtc!.Value,
+            OrderId = o.Id, Amount = o.Total, Method = PaymentMethod.VietQr, Status = PaymentStatus.Succeeded,
+            IdempotencyKey = $"vietqr:FT26{o.Id:D6}", ProviderTxnId = $"FT26{o.Id:D6}", CreatedAtUtc = o.PaidAtUtc!.Value,
         }));
 
         db.Feedbacks.AddRange(

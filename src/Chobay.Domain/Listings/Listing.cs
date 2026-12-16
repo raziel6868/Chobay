@@ -187,4 +187,31 @@ public class Listing
 
         Prices.Remove(target);
     }
+
+    /// <summary>
+    /// Xoá ảnh khỏi tin đăng. Quy tắc:
+    ///   - tin đã Ended → "listing.invalid_transition"
+    ///   - không tìm thấy ảnh → "image.not_found"
+    ///   - tin đang Published chỉ còn 1 ảnh → "listing.image_required" (phải tải ảnh mới lên trước khi xoá ảnh cuối)
+    /// </summary>
+    public ListingImage RemoveImage(int imageId)
+    {
+        if (Status == ListingStatus.Ended)
+            throw new DomainException("listing.invalid_transition", "Không thể chỉnh sửa ảnh tin đã kết thúc");
+
+        var target = Images.FirstOrDefault(i => i.Id == imageId)
+            ?? throw new DomainException("image.not_found", "Không tìm thấy ảnh sản phẩm");
+
+        if (Status == ListingStatus.Published && Images.Count <= 1)
+            throw new DomainException("listing.image_required", "Tin đang đăng bán cần giữ ít nhất 1 ảnh; hãy tải ảnh mới lên trước khi xoá");
+
+        Images.Remove(target);
+        var order = 0;
+        foreach (var img in Images.OrderBy(i => i.SortOrder))
+        {
+            img.SortOrder = order++;
+        }
+
+        return target;
+    }
 }
