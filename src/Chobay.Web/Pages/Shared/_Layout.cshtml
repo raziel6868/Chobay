@@ -4,6 +4,23 @@
     var signedIn = User.Identity?.IsAuthenticated == true;
     var perm = int.TryParse(User.FindFirstValue(WebClaims.Permissions), out var p) ? p : 0;
     var isSeller = User.FindFirstValue(WebClaims.SellerVerified) == "true";
+    var displayName = User.Identity?.Name ?? "Tài khoản";
+    var initial = string.IsNullOrWhiteSpace(displayName)
+        ? "U"
+        : displayName.Trim()[..1].ToUpperInvariant();
+    var currentSearch = Context.Request.Query["Q"].ToString();
+    var activeCat = Context.Request.Query["CategoryId"].ToString();
+    var isListingsPage = Context.Request.Path.StartsWithSegments("/Listings", StringComparison.OrdinalIgnoreCase);
+
+    var navCategories = new (int Id, string Name, string Icon)[]
+    {
+        (1, "Điện thoại & Phụ kiện", "bi-phone"),
+        (2, "Máy tính", "bi-laptop"),
+        (3, "Sách", "bi-book"),
+        (4, "Thời trang", "bi-handbag"),
+        (5, "Đồ gia dụng", "bi-house-heart"),
+        (6, "Đồ sưu tầm", "bi-gem"),
+    };
 }
 <!DOCTYPE html>
 <html lang="vi">
@@ -12,40 +29,91 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>@ViewData["Title"] - Chobay</title>
     <script type="importmap"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/Chobay.Web.styles.css" asp-append-version="true" />
 </head>
 <body class="d-flex flex-column min-vh-100">
-    <header class="border-bottom bg-white">
-        <div class="container py-2 d-flex flex-wrap align-items-center gap-3">
-            <a class="chobay-brand text-decoration-none" asp-page="/Index">cho<span>bay</span></a>
+    <div class="chobay-utility-bar py-1">
+        <div class="container d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <span class="d-inline-flex align-items-center gap-1">
+                <i class="bi bi-shield-check text-warning"></i>
+                <span>Giao dịch C2C an toàn · Bảo vệ người mua 7 ngày</span>
+            </span>
+            <div class="d-flex align-items-center gap-3">
+                <a asp-page="@(isSeller ? "/Seller/Index" : "/Account/Register")">
+                    <i class="bi bi-shop me-1"></i>Kênh người bán
+                </a>
+                <span class="opacity-50">|</span>
+                <a asp-page="/Terms">Quy chế sàn</a>
+            </div>
+        </div>
+    </div>
 
-            <form class="flex-grow-1 d-flex" method="get" asp-page="/Listings/Index" role="search">
-                <input class="form-control rounded-start-pill" type="search" name="q" placeholder="Tìm kiếm mọi thứ..." aria-label="Tìm kiếm" />
-                <button class="btn btn-primary rounded-end-pill px-4" type="submit">Tìm</button>
+    <header class="chobay-header">
+        <div class="container py-2 py-md-3 d-flex flex-wrap align-items-center gap-2 gap-md-3">
+            <a class="chobay-brand text-decoration-none me-md-2" asp-page="/Index">
+                <span class="chobay-brand-icon"><i class="bi bi-bag-check-fill"></i></span>
+                <span><strong style="color:#0f766e">cho</strong><span>bay</span></span>
+            </a>
+
+            <form class="flex-grow-1 chobay-search-form order-3 order-md-2" method="get" asp-page="/Listings/Index" role="search">
+                <i class="bi bi-search text-muted me-2"></i>
+                <input class="form-control" type="search" name="Q" value="@currentSearch" placeholder="Tìm điện thoại, laptop, sách hay, đồ gia dụng..." aria-label="Tìm kiếm sản phẩm" />
+                <button class="btn btn-primary rounded-pill px-3 px-md-4 fw-semibold" type="submit">Tìm</button>
             </form>
 
-            <nav class="d-flex align-items-center gap-2 small">
-                <a class="nav-link px-2" asp-page="/Cart/Index">🛒 Giỏ hàng</a>
+            <nav class="d-flex align-items-center gap-2 ms-auto order-2 order-md-3">
+                <a class="btn btn-outline-secondary rounded-pill d-inline-flex align-items-center gap-2 px-3" asp-page="/Cart/Index">
+                    <i class="bi bi-cart3"></i>
+                    <span class="d-none d-sm-inline">Giỏ hàng</span>
+                </a>
+
                 @if (signedIn)
                 {
                     <div class="dropdown">
-                        <button class="btn btn-sm btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown">@User.Identity!.Name</button>
-                        <ul class="dropdown-menu dropdown-menu-end">
-                            <li><a class="dropdown-item" asp-page="/Orders/Index">Đơn đã mua</a></li>
+                        <button class="btn btn-light border rounded-pill d-inline-flex align-items-center gap-2 ps-1 pe-3 py-1 dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                            <span class="avatar-circle">@initial</span>
+                            <span class="d-none d-lg-inline fw-medium small text-dark">@displayName</span>
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-end shadow-sm border rounded-3 mt-2">
+                            <li class="px-3 py-2 border-bottom">
+                                <div class="fw-semibold small text-dark">@displayName</div>
+                                <div class="text-muted" style="font-size: 0.75rem;">
+                                    @(perm != 0 ? "Quản trị viên" : isSeller ? "Người bán đã xác minh" : "Thành viên Chobay")
+                                </div>
+                            </li>
+                            <li>
+                                <a class="dropdown-item d-flex align-items-center gap-2 py-2" asp-page="/Orders/Index">
+                                    <i class="bi bi-box-seam text-primary"></i>Đơn đã mua
+                                </a>
+                            </li>
                             @if (isSeller)
                             {
-                                <li><a class="dropdown-item" asp-page="/Seller/Index">Kênh người bán</a></li>
+                                <li>
+                                    <a class="dropdown-item d-flex align-items-center gap-2 py-2" asp-page="/Seller/Index">
+                                        <i class="bi bi-shop text-primary"></i>Kênh người bán
+                                    </a>
+                                </li>
                             }
                             @if (perm != 0)
                             {
-                                <li><a class="dropdown-item" asp-page="/Admin/Index">Quản trị</a></li>
+                                <li>
+                                    <a class="dropdown-item d-flex align-items-center gap-2 py-2" asp-page="/Admin/Index">
+                                        <i class="bi bi-speedometer2 text-primary"></i>Quản trị
+                                    </a>
+                                </li>
                             }
-                            <li><hr class="dropdown-divider" /></li>
+                            <li><hr class="dropdown-divider my-1" /></li>
                             <li>
                                 <form method="post" asp-page="/Account/Logout">
-                                    <button class="dropdown-item" type="submit">Đăng xuất</button>
+                                    <button class="dropdown-item d-flex align-items-center gap-2 py-2 text-danger" type="submit">
+                                        <i class="bi bi-box-arrow-right"></i>Đăng xuất
+                                    </button>
                                 </form>
                             </li>
                         </ul>
@@ -53,25 +121,107 @@
                 }
                 else
                 {
-                    <a class="btn btn-sm btn-outline-primary" asp-page="/Account/Login">Đăng nhập</a>
-                    <a class="btn btn-sm btn-primary" asp-page="/Account/Register">Đăng ký</a>
+                    <a class="btn btn-outline-primary rounded-pill px-3" asp-page="/Account/Login">Đăng nhập</a>
+                    <a class="btn btn-primary rounded-pill px-3" asp-page="/Account/Register">Đăng ký</a>
                 }
             </nav>
+        </div>
+
+        <div class="chobay-cat-bar">
+            <div class="container py-1 d-flex align-items-center gap-1">
+                <a class="cat-bar-link @(isListingsPage && string.IsNullOrEmpty(activeCat) ? "active" : "")" asp-page="/Listings/Index">
+                    <i class="bi bi-grid"></i>
+                    <span>Tất cả sản phẩm</span>
+                </a>
+                @foreach (var cat in navCategories)
+                {
+                    <a class="cat-bar-link @(activeCat == cat.Id.ToString() ? "active" : "")"
+                       asp-page="/Listings/Index"
+                       asp-route-CategoryId="@cat.Id">
+                        <i class="bi @cat.Icon"></i>
+                        <span>@cat.Name</span>
+                    </a>
+                }
+            </div>
         </div>
     </header>
 
     <main role="main" class="container py-4 flex-grow-1">
         @if (TempData["Flash"] is string flash)
         {
-            <div class="alert alert-info alert-dismissible fade show">@flash<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
+            <div class="alert alert-success border-0 shadow-sm alert-dismissible fade show d-flex align-items-center gap-2 rounded-3 mb-4" role="alert">
+                <i class="bi bi-check-circle-fill"></i>
+                <div>@flash</div>
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Đóng"></button>
+            </div>
         }
         @RenderBody()
     </main>
 
-    <footer class="border-top text-muted small py-3 bg-light">
-        <div class="container d-flex justify-content-between flex-wrap gap-2">
-            <span>&copy; 2026 Chobay – đồ án môn PRN232. Nghiệp vụ tham khảo từ các sàn TMĐT C2C (lấy cảm hứng từ eBay); không liên kết với bất kỳ thương hiệu nào.</span>
-            <a asp-page="/Terms">Quy chế sàn</a>
+    <footer class="chobay-footer mt-5 pt-5 pb-4">
+        <div class="container">
+            <div class="row g-4 pb-4 border-bottom">
+                <div class="col-12 col-lg-4">
+                    <a class="chobay-brand text-decoration-none mb-2" asp-page="/Index">
+                        <span class="chobay-brand-icon"><i class="bi bi-bag-check-fill"></i></span>
+                        <span><strong style="color:#0f766e">cho</strong><span>bay</span></span>
+                    </a>
+                    <p class="small text-muted mt-2 mb-3" style="max-width: 340px;">
+                        Sàn giao dịch C2C kết nối trực tiếp người mua và người bán uy tín. Mua sắm đồ mới, đồ cũ tuyển chọn với chính sách bảo vệ giao dịch minh bạch.
+                    </p>
+                    <div class="d-flex flex-wrap gap-2 small">
+                        <span class="badge bg-primary-soft border px-2 py-1 rounded-pill">
+                            <i class="bi bi-patch-check me-1"></i>Người bán xác minh
+                        </span>
+                        <span class="badge bg-accent-soft border px-2 py-1 rounded-pill">
+                            <i class="bi bi-shield-check me-1"></i>Đổi trả 7 ngày
+                        </span>
+                    </div>
+                </div>
+
+                <div class="col-6 col-md-4 col-lg-2">
+                    <h6 class="fw-bold text-dark small text-uppercase mb-3">Mua sắm</h6>
+                    <ul class="list-unstyled small d-flex flex-column gap-2 mb-0">
+                        <li><a asp-page="/Listings/Index">Tất cả sản phẩm</a></li>
+                        <li><a asp-page="/Listings/Index" asp-route-CategoryId="1">Điện thoại &amp; Phụ kiện</a></li>
+                        <li><a asp-page="/Listings/Index" asp-route-CategoryId="2">Máy tính</a></li>
+                        <li><a asp-page="/Listings/Index" asp-route-CategoryId="5">Đồ gia dụng</a></li>
+                        <li><a asp-page="/Cart/Index">Giỏ hàng của tôi</a></li>
+                    </ul>
+                </div>
+
+                <div class="col-6 col-md-4 col-lg-3">
+                    <h6 class="fw-bold text-dark small text-uppercase mb-3">Bán hàng</h6>
+                    <ul class="list-unstyled small d-flex flex-column gap-2 mb-0">
+                        <li><a asp-page="@(isSeller ? "/Seller/Index" : "/Account/Register")">Bắt đầu bán trên Chobay</a></li>
+                        @if (isSeller)
+                        {
+                            <li><a asp-page="/Seller/Index">Quản lý tin đăng</a></li>
+                            <li><a asp-page="/Seller/Index" asp-route-Tab="orders">Đơn cần giao</a></li>
+                        }
+                        <li><a asp-page="/Orders/Index">Theo dõi đơn đã mua</a></li>
+                        <li><a asp-page="/Account/Login">Đăng nhập tài khoản</a></li>
+                    </ul>
+                </div>
+
+                <div class="col-12 col-md-4 col-lg-3">
+                    <h6 class="fw-bold text-dark small text-uppercase mb-3">Hỗ trợ &amp; Quy chế</h6>
+                    <ul class="list-unstyled small d-flex flex-column gap-2 mb-0">
+                        <li><a asp-page="/Terms">Quy chế hoạt động sàn</a></li>
+                        <li><a asp-page="/Terms">Chính sách bảo vệ người mua 7 ngày</a></li>
+                        <li><a asp-page="/Terms">Quy định đăng tin &amp; kiểm duyệt</a></li>
+                        <li><a asp-page="/Terms">Giải quyết khiếu nại giao dịch</a></li>
+                    </ul>
+                </div>
+            </div>
+
+            <div class="pt-3 d-flex flex-wrap justify-content-between align-items-center gap-2 small text-muted">
+                <span>&copy; 2026 Chobay · Nền tảng mua bán C2C lấy cảm hứng từ eBay</span>
+                <div class="d-flex gap-3">
+                    <a asp-page="/Terms">Điều khoản</a>
+                    <a asp-page="/Listings/Index">Khám phá</a>
+                </div>
+            </div>
         </div>
     </footer>
 

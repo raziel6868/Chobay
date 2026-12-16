@@ -3,40 +3,100 @@
 @{
     ViewData["Title"] = "Đăng ký";
 }
-<div class="row justify-content-center">
-    <div class="col-md-5">
-        <div class="card shadow-sm">
-            <div class="card-body p-4">
-                <h1 class="h4 mb-3">Tạo tài khoản</h1>
-                @if (Model.Error is not null)
-                {
-                    <div class="alert alert-danger">@Model.Error</div>
-                }
-                <form method="post">
-                    <div class="mb-3">
-                        <label asp-for="DisplayName" class="form-label">Tên hiển thị</label>
-                        <input asp-for="DisplayName" class="form-control" />
-                        <span asp-validation-for="DisplayName" class="text-danger small"></span>
+
+<div class="row justify-content-center py-3">
+    <div class="col-lg-9 col-xl-8">
+        <div class="chobay-panel overflow-hidden shadow-sm">
+            <div class="row g-0">
+                <div class="col-md-5 auth-split-banner p-4 p-lg-5 d-flex flex-column justify-content-between">
+                    <div>
+                        <span class="badge rounded-pill px-3 py-2 mb-3" style="background: rgba(255,255,255,0.16); color: #fde68a;">
+                            <i class="bi bi-stars me-1"></i>Thành viên mới
+                        </span>
+                        <h2 class="h4 fw-bold mb-3">Tạo tài khoản Chobay miễn phí</h2>
+                        <p class="small opacity-90 mb-0">
+                            Mua sắm đồ chất giá tốt từ cộng đồng hoặc mở gian hàng nhượng lại món đồ không còn dùng chỉ trong vài phút.
+                        </p>
                     </div>
-                    <div class="mb-3">
-                        <label asp-for="Email" class="form-label"></label>
-                        <input asp-for="Email" class="form-control" autocomplete="username" />
-                        <span asp-validation-for="Email" class="text-danger small"></span>
+                    <ul class="list-unstyled small d-flex flex-column gap-2 mt-4 mb-0 opacity-90">
+                        <li><i class="bi bi-check2-circle text-warning me-2"></i>Lưu nhiều địa chỉ giao nhận tiện lợi</li>
+                        <li><i class="bi bi-check2-circle text-warning me-2"></i>Gộp đơn cùng người bán tiết kiệm ship</li>
+                        <li><i class="bi bi-check2-circle text-warning me-2"></i>Bảo vệ quyền lợi mua bán minh bạch</li>
+                    </ul>
+                </div>
+
+                <div class="col-md-7 p-4 p-lg-5 bg-white">
+                    <div class="d-flex align-items-center gap-2 mb-3">
+                        <span class="category-pill-icon" style="width:38px;height:38px;font-size:1.1rem;">
+                            <i class="bi bi-person-plus"></i>
+                        </span>
+                        <div>
+                            <h1 class="h4 fw-bold mb-0">Đăng ký tài khoản</h1>
+                            <p class="small text-muted mb-0">Điền thông tin bên dưới để bắt đầu</p>
+                        </div>
                     </div>
-                    <div class="mb-3">
-                        <label asp-for="Password" class="form-label">Mật khẩu</label>
-                        <input asp-for="Password" class="form-control" autocomplete="new-password" />
-                        <span asp-validation-for="Password" class="text-danger small"></span>
+
+                    @if (Model.Error is not null)
+                    {
+                        <div class="alert alert-danger d-flex align-items-center gap-2 small py-2 rounded-3">
+                            <i class="bi bi-exclamation-circle-fill"></i>
+                            <span>@Model.Error</span>
+                        </div>
+                    }
+
+                    <form method="post">
+                        <div class="mb-3">
+                            <label asp-for="DisplayName" class="form-label small fw-semibold">Tên hiển thị</label>
+                            <div class="input-group">
+                                <span class="input-group-text bg-light"><i class="bi bi-person text-muted"></i></span>
+                                <input asp-for="DisplayName" class="form-control" placeholder="Ví dụ: Nguyễn Văn An" />
+                            </div>
+                            <span asp-validation-for="DisplayName" class="text-danger small"></span>
+                        </div>
+
+                        <div class="mb-3">
+                            <label asp-for="Email" class="form-label small fw-semibold">Email</label>
+                            <div class="input-group">
+                                <span class="input-group-text bg-light"><i class="bi bi-envelope text-muted"></i></span>
+                                <input asp-for="Email" class="form-control" autocomplete="username" placeholder="ten@email.com" />
+                            </div>
+                            <span asp-validation-for="Email" class="text-danger small"></span>
+                        </div>
+
+                        <div class="mb-3">
+                            <label asp-for="Password" class="form-label small fw-semibold">Mật khẩu</label>
+                            <div class="input-group">
+                                <span class="input-group-text bg-light"><i class="bi bi-lock text-muted"></i></span>
+                                <input asp-for="Password" class="form-control" autocomplete="new-password" placeholder="Tối thiểu 8 ký tự" />
+                            </div>
+                            <span asp-validation-for="Password" class="text-danger small"></span>
+                        </div>
+
+                        <div class="mb-3">
+                            <label asp-for="ConfirmPassword" class="form-label small fw-semibold">Nhập lại mật khẩu</label>
+                            <div class="input-group">
+                                <span class="input-group-text bg-light"><i class="bi bi-lock-fill text-muted"></i></span>
+                                <input asp-for="ConfirmPassword" class="form-control" autocomplete="new-password" placeholder="Nhập lại mật khẩu" />
+                            </div>
+                            <span asp-validation-for="ConfirmPassword" class="text-danger small"></span>
+                        </div>
+
+                        <button class="btn btn-primary w-100 py-2 fw-semibold rounded-pill" type="submit" data-disable-on-submit data-loading-text="Đang tạo tài khoản...">
+                            <i class="bi bi-check-circle me-1"></i>Tạo tài khoản
+                        </button>
+                    </form>
+
+                    <p class="small text-muted text-center mt-3 mb-2">
+                        Bằng việc đăng ký, bạn đồng ý với <a asp-page="/Terms" class="text-decoration-none">Quy chế hoạt động sàn Chobay</a>.
+                    </p>
+                    <div class="text-center small text-muted">
+                        Đã có tài khoản?
+                        <a asp-page="/Account/Login" class="fw-semibold text-decoration-none">Đăng nhập</a>
                     </div>
-                    <div class="mb-3">
-                        <label asp-for="ConfirmPassword" class="form-label">Nhập lại mật khẩu</label>
-                        <input asp-for="ConfirmPassword" class="form-control" autocomplete="new-password" />
-                        <span asp-validation-for="ConfirmPassword" class="text-danger small"></span>
-                    </div>
-                    <button class="btn btn-primary w-100" type="submit">Đăng ký</button>
-                </form>
+                </div>
             </div>
         </div>
     </div>
 </div>
+
 @section Scripts { <partial name="_ValidationScriptsPartial" /> }

@@ -1,40 +1,254 @@
 ﻿@page
+@using System.Security.Claims
+@using Chobay.Web.Services
 @model IndexModel
 @{
     ViewData["Title"] = "Trang chủ";
+    var isSeller = User.FindFirstValue(WebClaims.SellerVerified) == "true";
+
+    var displayCategories = Model.Categories.Count > 0
+        ? Model.Categories
+        : new List<CategoryDto>
+        {
+            new(1, "Điện thoại & Phụ kiện"),
+            new(2, "Máy tính"),
+            new(3, "Sách"),
+            new(4, "Thời trang"),
+            new(5, "Đồ gia dụng"),
+            new(6, "Đồ sưu tầm"),
+        };
 }
 
-<div class="p-4 p-md-5 mb-4 bg-white rounded-3 border">
-    <h1 class="fw-bold">Mua bán đồ mới và đồ cũ, người với người.</h1>
-    <p class="lead text-muted mb-0">Chobay là sàn thương mại điện tử C2C mô phỏng cho đồ án PRN232: ASP.NET Core Web API + Razor Pages.</p>
-</div>
+@functions {
+    static string ConditionLabel(string cond) => cond switch
+    {
+        "New" => "Mới 100%",
+        "Used" => "Đã qua SD",
+        "Refurbished" => "Tân trang",
+        "ForParts" => "Linh kiện",
+        _ => cond
+    };
 
-<div class="row g-3">
-    <div class="col-md-4">
-        <div class="card h-100 slice-card">
-            <div class="card-body">
-                <h5 class="card-title">Lát 1 · Người bán &amp; Sản phẩm</h5>
-                <p class="card-text small text-muted">Đăng tin, tồn kho lật bit, lịch sử giá, tìm kiếm OData.</p>
-                <a asp-page="/Listings/Index" class="stretched-link">Xem sản phẩm →</a>
+    static string ConditionBadgeClass(string cond) => cond switch
+    {
+        "New" => "bg-primary-soft text-primary",
+        "Refurbished" => "bg-accent-soft",
+        _ => "bg-light text-secondary"
+    };
+
+    static string CategoryIcon(int id) => id switch
+    {
+        1 => "bi-phone",
+        2 => "bi-laptop",
+        3 => "bi-book",
+        4 => "bi-handbag",
+        5 => "bi-house-heart",
+        6 => "bi-gem",
+        _ => "bi-tag"
+    };
+}
+
+<section class="hero-banner p-4 p-md-5 mb-5 shadow-sm">
+    <div class="row align-items-center g-4 position-relative" style="z-index: 1;">
+        <div class="col-lg-8">
+            <span class="badge rounded-pill px-3 py-2 mb-3 fw-semibold" style="background: rgba(255,255,255,0.16); color: #fde68a;">
+                <i class="bi bi-stars me-1"></i>Sàn mua bán C2C uy tín
+            </span>
+            <h1 class="display-6 fw-bold mb-3">Mua bán đồ chất, giao dịch an tâm từ người dùng thật.</h1>
+            <p class="lead mb-4 opacity-90" style="font-size: 1.05rem; max-width: 640px;">
+                Tìm kiếm hàng nghìn sản phẩm công nghệ, sách hay, thời trang và đồ gia dụng từ cộng đồng người bán đã xác minh. Minh bạch giá cả, thanh toán an toàn.
+            </p>
+            <div class="d-flex flex-wrap gap-2">
+                <a class="btn btn-warning fw-bold px-4 py-2 rounded-pill text-dark" asp-page="/Listings/Index">
+                    <i class="bi bi-compass me-1"></i>Khám phá ngay
+                </a>
+                <a class="btn btn-outline-light fw-semibold px-4 py-2 rounded-pill" asp-page="@(isSeller ? "/Seller/Index" : "/Account/Register")">
+                    <i class="bi bi-shop me-1"></i>Bắt đầu bán
+                </a>
+            </div>
+        </div>
+
+        <div class="col-lg-4">
+            <div class="d-flex flex-column gap-2">
+                <div class="hero-stat-pill d-flex align-items-center gap-3">
+                    <i class="bi bi-patch-check-fill fs-4 text-warning"></i>
+                    <div>
+                        <div class="fw-bold small">Kiểm duyệt người bán</div>
+                        <div class="small opacity-75" style="font-size: 0.78rem;">Xác minh danh tính &amp; điểm uy tín công khai</div>
+                    </div>
+                </div>
+                <div class="hero-stat-pill d-flex align-items-center gap-3">
+                    <i class="bi bi-lock-fill fs-4 text-warning"></i>
+                    <div>
+                        <div class="fw-bold small">Thanh toán an toàn</div>
+                        <div class="small opacity-75" style="font-size: 0.78rem;">Giữ đơn minh bạch, không lo trùng lặp</div>
+                    </div>
+                </div>
+                <div class="hero-stat-pill d-flex align-items-center gap-3">
+                    <i class="bi bi-shield-check fs-4 text-warning"></i>
+                    <div>
+                        <div class="fw-bold small">Bảo vệ 7 ngày đổi trả</div>
+                        <div class="small opacity-75" style="font-size: 0.78rem;">An tâm kiểm hàng trước khi hoàn tất đơn</div>
+                    </div>
+                </div>
             </div>
         </div>
     </div>
-    <div class="col-md-4">
-        <div class="card h-100 slice-card">
-            <div class="card-body">
-                <h5 class="card-title">Lát 2 · Giỏ → Đơn → Thanh toán</h5>
-                <p class="card-text small text-muted">Tách đơn theo người bán, giữ hàng không oversell, thanh toán idempotent.</p>
-                <a asp-page="/Cart/Index" class="stretched-link">Mở giỏ hàng →</a>
+</section>
+
+<section class="mb-5">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <div>
+            <h2 class="h4 fw-bold mb-0">Danh mục nổi bật</h2>
+            <p class="small text-muted mb-0">Chọn nhanh nhóm hàng bạn đang quan tâm</p>
+        </div>
+        <a asp-page="/Listings/Index" class="small fw-semibold text-decoration-none">
+            Tất cả danh mục <i class="bi bi-arrow-right"></i>
+        </a>
+    </div>
+
+    <div class="row row-cols-2 row-cols-sm-3 row-cols-lg-6 g-3">
+        @foreach (var cat in displayCategories.Take(6))
+        {
+            <div class="col">
+                <a class="category-pill h-100" asp-page="/Listings/Index" asp-route-CategoryId="@cat.Id">
+                    <span class="category-pill-icon">
+                        <i class="bi @CategoryIcon(cat.Id)"></i>
+                    </span>
+                    <span>@cat.Name</span>
+                </a>
+            </div>
+        }
+    </div>
+</section>
+
+<section class="mb-5">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <div>
+            <h2 class="h4 fw-bold mb-0">Sản phẩm mới đăng</h2>
+            <p class="small text-muted mb-0">Cập nhật liên tục từ người bán trên toàn quốc</p>
+        </div>
+        <a asp-page="/Listings/Index" class="btn btn-sm btn-outline-primary rounded-pill px-3">
+            Xem tất cả <i class="bi bi-arrow-right ms-1"></i>
+        </a>
+    </div>
+
+    @if (Model.Error is not null)
+    {
+        <div class="alert alert-warning rounded-3 border-0 shadow-sm">
+            <i class="bi bi-exclamation-triangle me-2"></i>Không tải được sản phẩm nổi bật: @Model.Error
+        </div>
+    }
+    else if (Model.FeaturedListings.Count == 0)
+    {
+        <div class="chobay-panel p-4 text-center text-muted">
+            <i class="bi bi-inbox fs-2 d-block mb-2"></i>
+            Chưa có sản phẩm nào đang bán.
+        </div>
+    }
+    else
+    {
+        <div class="row g-3">
+            @foreach (var item in Model.FeaturedListings)
+            {
+                var discountPct = item.PreviousPrice is > 0 && item.PreviousPrice > item.CurrentPrice
+                    ? (int)Math.Round((1m - item.CurrentPrice / item.PreviousPrice.Value) * 100m)
+                    : 0;
+
+                <div class="col-sm-6 col-lg-3">
+                    <div class="card h-100 listing-card">
+                        <div class="position-relative">
+                            <img src="@(item.ThumbnailUrl ?? "/images/products/keychron-k2.jpg")" class="card-img-top" alt="@item.Title" />
+                            @if (discountPct > 0)
+                            {
+                                <span class="discount-badge-overlay">-@discountPct%</span>
+                            }
+                        </div>
+                        <div class="card-body d-flex flex-column p-3">
+                            <div class="d-flex justify-content-between align-items-center gap-1 mb-2">
+                                <span class="text-muted text-truncate" style="font-size: 0.76rem;">@item.CategoryName</span>
+                                <span class="badge rounded-pill border @ConditionBadgeClass(item.Condition)" style="font-size: 0.7rem;">
+                                    @ConditionLabel(item.Condition)
+                                </span>
+                            </div>
+
+                            <h3 class="h6 fw-semibold mb-2 listing-title-clamp">
+                                <a class="text-decoration-none text-dark stretched-link" asp-page="/Listings/Detail" asp-route-id="@item.Id">@item.Title</a>
+                            </h3>
+
+                            <div class="mt-auto pt-2 border-top">
+                                <div class="d-flex align-items-baseline gap-2 flex-wrap">
+                                    <span class="fw-bold text-primary fs-5">@item.CurrentPrice.ToString("N0") đ</span>
+                                    @if (item.PreviousPrice is not null && item.PreviousPrice > item.CurrentPrice)
+                                    {
+                                        <span class="small text-muted text-decoration-line-through">@item.PreviousPrice.Value.ToString("N0") đ</span>
+                                    }
+                                </div>
+                                <div class="d-flex justify-content-between align-items-center text-muted mt-1" style="font-size: 0.78rem;">
+                                    <span class="text-truncate me-2">
+                                        <i class="bi bi-truck me-1"></i>@(item.ShippingFee == 0 ? "Freeship" : $"{item.ShippingFee:N0} đ")
+                                    </span>
+                                    <span class="fw-medium @(item.Quantity > 0 ? "text-success" : "text-danger")">
+                                        @(item.Quantity > 0 ? $"Còn {item.Quantity}" : "Hết hàng")
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+</section>
+
+<section class="mb-5">
+    <div class="row g-3">
+        <div class="col-md-4">
+            <div class="chobay-card p-4 h-100">
+                <div class="category-pill-icon mb-3">
+                    <i class="bi bi-patch-check"></i>
+                </div>
+                <h3 class="h6 fw-bold mb-2">Người bán xác minh danh tính</h3>
+                <p class="small text-muted mb-0">
+                    Mỗi gian hàng đều được xác thực thông tin và hiển thị điểm uy tín cùng đánh giá thực tế từ các giao dịch trước.
+                </p>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="chobay-card p-4 h-100">
+                <div class="category-pill-icon mb-3">
+                    <i class="bi bi-truck"></i>
+                </div>
+                <h3 class="h6 fw-bold mb-2">Gộp đơn &amp; phí ship tối ưu</h3>
+                <p class="small text-muted mb-0">
+                    Mua nhiều sản phẩm từ cùng một người bán sẽ được tự động gộp đơn, tối ưu chi phí vận chuyển ngay tại giỏ hàng.
+                </p>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="chobay-card p-4 h-100">
+                <div class="category-pill-icon mb-3">
+                    <i class="bi bi-shield-check"></i>
+                </div>
+                <h3 class="h6 fw-bold mb-2">An tâm 7 ngày kiểm hàng</h3>
+                <p class="small text-muted mb-0">
+                    Chủ động theo dõi hành trình vận đơn, kiểm tra đúng mô tả và đánh giá công tâm sau khi nhận hàng thành công.
+                </p>
             </div>
         </div>
     </div>
-    <div class="col-md-4">
-        <div class="card h-100 slice-card">
-            <div class="card-body">
-                <h5 class="card-title">Lát 3 · Sau bán hàng &amp; Quản trị</h5>
-                <p class="card-text small text-muted">Giao hàng, feedback &amp; uy tín, phân quyền admin bằng bitmask.</p>
-                <a asp-page="/Orders/Index" class="stretched-link">Đơn đã mua →</a>
-            </div>
-        </div>
+</section>
+
+<section class="chobay-panel p-4 p-md-5 d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-4" style="background: linear-gradient(120deg, #f0fdfa 0%, #ffffff 65%); border-color: #99f6e4;">
+    <div>
+        <span class="badge bg-primary-soft border border-primary-subtle rounded-pill px-3 py-1 mb-2">Dành cho người bán</span>
+        <h2 class="h4 fw-bold mb-1">Bạn có món đồ chất muốn nhượng lại?</h2>
+        <p class="text-muted small mb-0">Đăng tin nhanh chóng, quản lý tồn kho linh hoạt và tiếp cận hàng nghìn người mua thực trên Chobay.</p>
     </div>
-</div>
+    <div class="d-flex flex-wrap gap-2 flex-shrink-0">
+        <a class="btn btn-primary rounded-pill px-4 fw-semibold" asp-page="@(isSeller ? "/Seller/Index" : "/Account/Register")">
+            <i class="bi bi-plus-circle me-1"></i>@(isSeller ? "Vào kênh người bán" : "Mở gian hàng ngay")
+        </a>
+        <a class="btn btn-outline-secondary rounded-pill px-4" asp-page="/Terms">Xem quy chế</a>
+    </div>
+</section>
