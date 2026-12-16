@@ -33,9 +33,12 @@ public static class OrderStateMachine
 
     /// <summary>true nếu (from, to, actor) nằm trong bảng <see cref="Transitions"/>.</summary>
     public static bool CanTransition(OrderStatus from, OrderStatus to, Actor actor)
-        => throw new NotImplementedException("BR-ORD-01: Người 2 implement (Người 3 dùng chung)");
+        => Transitions.Any(t => t.From == from && t.To == to && t.AllowedActors.Contains(actor));
 
     /// <summary>Như CanTransition nhưng ném DomainException "order.invalid_transition" khi không hợp lệ.</summary>
     public static void EnsureCanTransition(OrderStatus from, OrderStatus to, Actor actor)
-        => throw new NotImplementedException("BR-ORD-01: Người 2 implement (Người 3 dùng chung)");
+    {
+        if (!CanTransition(from, to, actor))
+            throw new DomainException("order.invalid_transition", $"Không thể chuyển trạng thái đơn từ {from} sang {to} với vai trò {actor}");
+    }
 }
