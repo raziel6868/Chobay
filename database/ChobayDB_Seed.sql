@@ -1,4 +1,4 @@
--- ============================================================================
+﻿-- ============================================================================
 -- Chobay - Script nạp dữ liệu mẫu phong phú cho SQL Server (ChobayDB)
 -- Có thể chạy lại bất cứ lúc nào (idempotent): xoá dữ liệu cũ theo đúng thứ tự
 -- khoá ngoại, reset IDENTITY về 0 (nếu bảng đã từng có dữ liệu) rồi nạp lại.

@@ -1,6 +1,6 @@
 using Chobay.Api.Auth;
-using Chobay.BLL.DTOs;
-using Chobay.BLL.Services;
+using Chobay.Api.DTOs;
+using Chobay.Api.Services;
 using Chobay.Domain.Orders;
 using Chobay.Domain.Trust;
 using Microsoft.AspNetCore.Authorization;

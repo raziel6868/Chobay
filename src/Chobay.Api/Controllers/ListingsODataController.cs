@@ -1,5 +1,5 @@
-using Chobay.BLL.Services;
-using Chobay.DAL.Models;
+using Chobay.Api.Services;
+using Chobay.Api.DTOs;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.OData.Query;
 using Microsoft.AspNetCore.OData.Routing.Controllers;

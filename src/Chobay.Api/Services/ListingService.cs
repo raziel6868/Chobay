@@ -1,0 +1,186 @@
+using Chobay.Api.DTOs;
+using Chobay.Api.Repositories;
+using Chobay.Domain.Common;
+using Chobay.Domain.Listings;
+
+namespace Chobay.Api.Services;
+
+public interface IListingService
+{
+    Task<int> CreateDraftAsync(int sellerId, CreateListingRequest req);
+    Task<bool> PublishAsync(int id, int sellerId);
+    Task<bool> PauseAsync(int id, int sellerId);
+    Task<bool> ResumeAsync(int id, int sellerId);
+    Task<bool> EndAsync(int id, int sellerId);
+    Task<bool> ChangePriceAsync(int id, int sellerId, ChangePriceRequest req);
+    Task<ListingDetailDto?> GetDetailAsync(int id, int? callerId);
+    Task<List<SellerListingDto>> GetSellerListingsAsync(int sellerId);
+    IQueryable<ListingODataDto> QueryCatalogOData();
+}
+
+public class ListingService(
+    IListingRepository listings,
+    IUserRepository users,
+    ICategoryRepository categories,
+    TimeProvider clock) : IListingService
+{
+    public async Task<int> CreateDraftAsync(int sellerId, CreateListingRequest req)
+    {
+        var user = await users.FindByIdAsync(sellerId);
+        if (user is null)
+            throw new DomainException("auth.invalid_credentials", "Tài khoản không tồn tại");
+
+        if (!await categories.ExistsAsync(req.CategoryId))
+            throw new DomainException("listing.invalid_category", "Danh mục không tồn tại");
+
+        var now = clock.GetUtcNow().UtcDateTime;
+        var listing = Listing.CreateDraft(
+            user.Id,
+            user.IsSellerVerified,
+            req.CategoryId,
+            req.Title,
+            req.Description ?? "",
+            req.Condition,
+            req.Price,
+            req.Quantity,
+            req.ShippingFee,
+            now);
+
+        // Ảnh minh hoạ mặc định theo danh mục để hiển thị trên giao diện.
+        var defaultImageUrl = req.CategoryId switch
+        {
+            1 => "/images/products/iphone13.jpg",
+            2 => "/images/products/thinkpad.jpg",
+            3 => "/images/products/tech-books.jpg",
+            4 => "/images/products/levis-jacket.jpg",
+            5 => "/images/products/rice-cooker.jpg",
+            6 => "/images/products/orient-watch.jpg",
+            _ => "/images/products/keychron-k2.jpg",
+        };
+        listing.Images.Add(new ListingImage
+        {
+            Url = defaultImageUrl,
+            SortOrder = 0,
+        });
+
+        await listings.AddAsync(listing);
+        await listings.SaveChangesAsync();
+        return listing.Id;
+    }
+
+    public async Task<bool> PublishAsync(int id, int sellerId)
+    {
+        var listing = await listings.FindOwnedAsync(id, sellerId);
+        if (listing is null) return false;
+
+        listing.Publish();
+        await listings.SaveChangesAsync();
+        return true;
+    }
+
+    public async Task<bool> PauseAsync(int id, int sellerId)
+    {
+        var listing = await listings.FindOwnedAsync(id, sellerId);
+        if (listing is null) return false;
+
+        listing.Pause();
+        await listings.SaveChangesAsync();
+        return true;
+    }
+
+    public async Task<bool> ResumeAsync(int id, int sellerId)
+    {
+        var listing = await listings.FindOwnedAsync(id, sellerId);
+        if (listing is null) return false;
+
+        listing.Resume();
+        await listings.SaveChangesAsync();
+        return true;
+    }
+
+    public async Task<bool> EndAsync(int id, int sellerId)
+    {
+        var listing = await listings.FindOwnedAsync(id, sellerId);
+        if (listing is null) return false;
+
+        listing.End();
+        await listings.SaveChangesAsync();
+        return true;
+    }
+
+    public async Task<bool> ChangePriceAsync(int id, int sellerId, ChangePriceRequest req)
+    {
+        var listing = await listings.FindOwnedWithPricesAsync(id, sellerId);
+        if (listing is null) return false;
+
+        var effectiveUtc = req.EffectiveFromUtc.Kind == DateTimeKind.Unspecified
+            ? DateTime.SpecifyKind(req.EffectiveFromUtc, DateTimeKind.Utc)
+            : req.EffectiveFromUtc.ToUniversalTime();
+
+        listing.ChangePrice(req.Price, effectiveUtc, clock.GetUtcNow().UtcDateTime);
+        await listings.SaveChangesAsync();
+        return true;
+    }
+
+    public async Task<ListingDetailDto?> GetDetailAsync(int id, int? callerId)
+    {
+        var listing = await listings.FindByIdWithDetailsAsync(id);
+        if (listing is null) return null;
+
+        if (listing.Status != ListingStatus.Published && callerId != listing.SellerId)
+            return null;
+
+        var names = await users.GetDisplayNamesAsync([listing.SellerId]);
+        var sellerName = names.GetValueOrDefault(listing.SellerId, "");
+        var categoryName = await categories.GetNameByIdAsync(listing.CategoryId) ?? "";
+
+        var now = clock.GetUtcNow().UtcDateTime;
+        return new ListingDetailDto(
+            listing.Id,
+            listing.Title,
+            listing.Description,
+            listing.Condition,
+            listing.Status,
+            listing.SellerId,
+            sellerName,
+            listing.CategoryId,
+            categoryName,
+            PriceSchedule.CurrentPrice(listing.Prices, now),
+            PriceSchedule.PreviousPrice(listing.Prices, now),
+            listing.Stock.Quantity,
+            listing.Stock.IsActive,
+            listing.IsPurchasable,
+            listing.ShippingFee,
+            listing.Images.OrderBy(i => i.SortOrder).Select(i => new ListingImageDto(i.Id, i.Url, i.SortOrder)).ToList(),
+            listing.Prices.OrderByDescending(p => p.EffectiveFromUtc).Select(p => new ListingPriceDto(p.Price, p.EffectiveFromUtc)).ToList());
+    }
+
+    public async Task<List<SellerListingDto>> GetSellerListingsAsync(int sellerId)
+    {
+        var now = clock.GetUtcNow().UtcDateTime;
+        var categoryMap = await categories.GetNameMapAsync();
+        var items = await listings.GetBySellerWithDetailsAsync(sellerId);
+
+        return items.Select(l => new SellerListingDto(
+            l.Id,
+            l.Title,
+            l.CategoryId,
+            categoryMap.GetValueOrDefault(l.CategoryId, ""),
+            l.Condition,
+            l.Status,
+            PriceSchedule.CurrentPrice(l.Prices, now),
+            PriceSchedule.PreviousPrice(l.Prices, now),
+            l.Stock.Quantity,
+            l.Stock.Raw,
+            l.Stock.IsActive,
+            l.IsPurchasable,
+            l.ShippingFee,
+            l.CreatedAtUtc,
+            l.Images.OrderBy(i => i.SortOrder).Select(i => i.Url).FirstOrDefault(),
+            l.Prices.OrderByDescending(p => p.EffectiveFromUtc).Select(p => new ListingPriceDto(p.Price, p.EffectiveFromUtc)).ToList()
+        )).ToList();
+    }
+
+    public IQueryable<ListingODataDto> QueryCatalogOData()
+        => listings.QueryCatalogOData(clock.GetUtcNow().UtcDateTime);
+}

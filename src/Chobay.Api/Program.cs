@@ -5,9 +5,8 @@ using Chobay.Api.Auth;
 using Chobay.Api.Data;
 using Chobay.Api.Infrastructure;
 using Chobay.Api.Services;
-using Chobay.BLL.Services;
-using Chobay.DAL.Models;
-using Chobay.DAL.Repositories;
+using Chobay.Api.DTOs;
+using Chobay.Api.Repositories;
 using Chobay.Domain.Users;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
@@ -54,7 +53,7 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<TokenService>();
 builder.Services.AddScoped<IPasswordHasher<User>, PasswordHasher<User>>();
 
-// ---- DAL (Repositories)
+// ---- Repository Layer
 builder.Services.AddScoped<IUserRepository, UserRepository>();
 builder.Services.AddScoped<ICategoryRepository, CategoryRepository>();
 builder.Services.AddScoped<IAddressRepository, AddressRepository>();
@@ -64,7 +63,7 @@ builder.Services.AddScoped<IOrderRepository, OrderRepository>();
 builder.Services.AddScoped<IPaymentRepository, PaymentRepository>();
 builder.Services.AddScoped<IFeedbackRepository, FeedbackRepository>();
 
-// ---- BLL (Services)
+// ---- Service Layer
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<ICategoryService, CategoryService>();
 builder.Services.AddScoped<IListingService, ListingService>();

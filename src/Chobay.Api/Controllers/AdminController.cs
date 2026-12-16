@@ -1,6 +1,6 @@
 using Chobay.Api.Auth;
-using Chobay.BLL.DTOs;
-using Chobay.BLL.Services;
+using Chobay.Api.DTOs;
+using Chobay.Api.Services;
 using Chobay.Domain.Admin;
 using Microsoft.AspNetCore.Mvc;
 

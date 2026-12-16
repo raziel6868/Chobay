@@ -6,9 +6,9 @@ ASP.NET Core **Web API** + **Razor Pages** (Razor đóng vai client gọi API) +
 
 ## 1. Cài đặt theo mô hình DB-First (mỗi máy làm một lần)
 
-1. Mở SQL Server Management Studio (SSMS) hoặc `sqlcmd`, chạy lần lượt 2 script:
+1. Mở SQL Server Management Studio (SSMS) hoặc `sqlcmd`, chạy lần lượt 2 script (đều đã lưu dạng **UTF-8 with BOM**; nếu chạy `sqlcmd` thì truyền thêm `-f 65001` để giữ nguyên dấu tiếng Việt):
    - [`database/ChobayDB.sql`](database/ChobayDB.sql) để tạo database `ChobayDB` cùng 11 bảng, ràng buộc và index.
-   - [`database/ChobayDB_Seed.sql`](database/ChobayDB_Seed.sql) để nạp dữ liệu mẫu vào `ChobayDB` (có thể chạy lại bất cứ lúc nào để reset dữ liệu về trạng thái ban đầu).
+   - [`database/ChobayDB_Seed.sql`](database/ChobayDB_Seed.sql) để nạp dữ liệu mẫu vào `ChobayDB` (ví dụ: `sqlcmd -S localhost -U sa -P ... -C -f 65001 -d ChobayDB -i database\ChobayDB_Seed.sql`, có thể chạy lại bất cứ lúc nào để reset dữ liệu về trạng thái ban đầu).
 2. Mở [`src/Chobay.Api/appsettings.json`](src/Chobay.Api/appsettings.json), sửa `ConnectionStrings:MyCnn` (điền `User Id` và `Password` tài khoản SQL Server của máy bạn, ví dụ `sa`), và có thể tuỳ chỉnh mục `Jwt` (`Key`, `Issuer`, `Audience`, `AccessTokenMinutes`, `Claims`) nếu muốn.
    - Tuỳ chọn: chạy `scripts/setup-dev.ps1` để kiểm tra cấu hình `MyCnn`, khôi phục tool (`dotnet tool restore`) và build toàn bộ solution.
 3. Chạy `scripts/run-dev.ps1`. Lệnh này mở API ở https://localhost:7267 và Web ở https://localhost:7274.
@@ -35,22 +35,26 @@ ASP.NET Core **Web API** + **Razor Pages** (Razor đóng vai client gọi API) +
 
 ## 2. Cấu trúc (3-Layer Architecture)
 
-Solution tổ chức theo mô hình **3-Layer Architecture** kết hợp Domain thuần và DB-First:
+Solution được tổ chức gọn thành **3 project** dưới `src/` (`Chobay.Domain`, `Chobay.Api`, `Chobay.Web`), trong đó `Chobay.Api` tách rõ **3 tầng** (`Controllers` → `Services` → `Repositories` → `Data/ChobayDbContext`) theo mô hình DB-First:
 
 ```
-database/ChobayDB.sql       Script T-SQL (DB-First) tạo database ChobayDB, 11 bảng, PK/FK, CHECK và index
-database/ChobayDB_Seed.sql  Script T-SQL nạp dữ liệu mẫu phong phú vào ChobayDB (idempotent, chạy lại được nhiều lần)
-src/Chobay.Domain           Domain Layer: entity, value object (StockLevel), máy trạng thái & quy tắc nghiệp vụ thuần (không EF, không ASP.NET)
-src/Chobay.DAL              Data Access Layer: ChobayDbContext, DbSeeder (phục vụ test), ListingODataDto và các Repository
-src/Chobay.BLL              Business Logic Layer: DTO (DTOs/) và Service nghiệp vụ (Services/) điều phối Domain + DAL
-src/Chobay.Api              Presentation / API Layer: controller mỏng gọi BLL Services, cấu hình JWT (Auth/), xử lý lỗi & CSV formatter (Infrastructure/)
-src/Chobay.Web              Client UI: Razor Pages gọi API qua Services/ChobayApiClient, lưu JWT trong cookie HttpOnly (không truy cập DB trực tiếp)
-tests/Chobay.Tests          Slice1_Seller / Slice2_Buyer / Slice3_PostSale (unit) + Integration (API + SQL Server thật ChobayDB_Test)
+database/ChobayDB.sql            Script T-SQL (DB-First, UTF-8 BOM) tạo database ChobayDB, 11 bảng, PK/FK, CHECK và index
+database/ChobayDB_Seed.sql       Script T-SQL (UTF-8 BOM) nạp dữ liệu mẫu phong phú vào ChobayDB (idempotent)
+src/Chobay.Domain                Domain Layer: entity, value object (StockLevel), máy trạng thái & quy tắc nghiệp vụ thuần
+src/Chobay.Api                   Web API (chứa 3 tầng tách biệt rõ theo thư mục):
+  ├── Controllers/               Controller Layer: nhận HTTP request, uỷ quyền cho Service Layer
+  ├── Services/                  Service Layer: điều phối nghiệp vụ Domain + Repository Layer + background maintenance
+  ├── Repositories/              Repository Layer: truy vấn SQL Server qua ChobayDbContext (atomic stock update, OData projection)
+  ├── DTOs/                      Request/Response DTO & ListingODataDto
+  ├── Data/                      ChobayDbContext, DbSeeder & Migrations (dùng cho test ChobayDB_Test)
+  └── Auth/ & Infrastructure/    JWT bitmask authorization, ProblemDetails exception handler, CSV OutputFormatter
+src/Chobay.Web                   Client UI: Razor Pages gọi API qua Services/ChobayApiClient, lưu JWT trong cookie HttpOnly (không truy cập DB)
+tests/Chobay.Tests               Slice1_Seller / Slice2_Buyer / Slice3_PostSale (unit) + Integration (API + SQL Server thật ChobayDB_Test)
 ```
 
 **Luồng phụ thuộc giữa các tầng:**
-- `Chobay.Web` → HTTP (`ChobayApiClient`) → `Chobay.Api` → `Chobay.BLL` → `Chobay.DAL` → SQL Server (`ChobayDB`).
-- `Chobay.Domain` nằm ở lõi, được `Chobay.DAL`, `Chobay.BLL`, `Chobay.Api` và unit test sử dụng trực tiếp.
+- `Chobay.Web` → HTTP (`ChobayApiClient`) → `Controller Layer` → `Service Layer` → `Repository Layer` → `ChobayDbContext` → SQL Server (`ChobayDB`).
+- `Chobay.Domain` nằm ở lõi, được `Services`, `Repositories`, `Data` và unit test sử dụng trực tiếp.
 
 **Hạ tầng dùng chung:**
 - DB-First qua [`database/ChobayDB.sql`](database/ChobayDB.sql) và dữ liệu mẫu thuần SQL qua [`database/ChobayDB_Seed.sql`](database/ChobayDB_Seed.sql) (mật khẩu hash PBKDF2 chuẩn ASP.NET Core Identity).

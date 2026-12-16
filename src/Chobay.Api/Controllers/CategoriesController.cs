@@ -1,5 +1,5 @@
-using Chobay.BLL.DTOs;
-using Chobay.BLL.Services;
+using Chobay.Api.DTOs;
+using Chobay.Api.Services;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Chobay.Api.Controllers;

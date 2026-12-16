@@ -1,6 +1,6 @@
 using System.Globalization;
 using System.Text;
-using Chobay.BLL.DTOs;
+using Chobay.Api.DTOs;
 using Microsoft.AspNetCore.Mvc.Formatters;
 using Microsoft.Net.Http.Headers;
 

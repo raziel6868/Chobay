@@ -1,4 +1,4 @@
--- ============================================================================
+﻿-- ============================================================================
 -- Chobay - Script tạo cơ sở dữ liệu theo mô hình DB-First (SQL Server T-SQL)
 -- Khớp 100% với ChobayDbContext và migration InitialCreate.
 --

@@ -1,8 +1,6 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/Chobay.Api/Chobay.Api.csproj" />
-    <Project Path="src/Chobay.BLL/Chobay.BLL.csproj" />
-    <Project Path="src/Chobay.DAL/Chobay.DAL.csproj" />
     <Project Path="src/Chobay.Domain/Chobay.Domain.csproj" />
     <Project Path="src/Chobay.Web/Chobay.Web.csproj" />
   </Folder>

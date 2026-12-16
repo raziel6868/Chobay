@@ -1,6 +1,6 @@
 using Chobay.Api.Auth;
-using Chobay.BLL.DTOs;
-using Chobay.BLL.Services;
+using Chobay.Api.DTOs;
+using Chobay.Api.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;

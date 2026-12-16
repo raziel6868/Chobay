@@ -20,8 +20,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\Chobay.BLL\Chobay.BLL.csproj" />
-    <ProjectReference Include="..\Chobay.DAL\Chobay.DAL.csproj" />
     <ProjectReference Include="..\Chobay.Domain\Chobay.Domain.csproj" />
   </ItemGroup>
 
