@@ -67,7 +67,7 @@ public static class DbSeeder
         // ------------------------------------------------------------ Listings
         // raw stock: >=0 đang bán; <0 tạm ngừng với số lượng ~raw (vd -4 = tạm ngừng còn 3)
         var n = 0;
-        Listing L(User seller, int cat, string title, ItemCondition cond, decimal price, int rawStock, decimal ship,
+        Listing L(User seller, int cat, string title, ItemCondition cond, decimal price, int rawStock, decimal ship, string imageFile,
                   ListingStatus status = ListingStatus.Published, decimal? oldPrice = null, decimal? futurePrice = null)
         {
             n++;
@@ -80,31 +80,30 @@ public static class DbSeeder
             if (oldPrice is not null) l.Prices.Add(new ListingPrice { EffectiveFromUtc = now.AddDays(-45), Price = oldPrice.Value });
             l.Prices.Add(new ListingPrice { EffectiveFromUtc = now.AddDays(-20 + n % 5), Price = price });
             if (futurePrice is not null) l.Prices.Add(new ListingPrice { EffectiveFromUtc = now.AddDays(3), Price = futurePrice.Value });
-            l.Images.Add(new ListingImage { Url = $"https://picsum.photos/seed/chobay{n}/600/450", SortOrder = 0 });
-            l.Images.Add(new ListingImage { Url = $"https://picsum.photos/seed/chobay{n}b/600/450", SortOrder = 1 });
+            l.Images.Add(new ListingImage { Url = $"/images/products/{imageFile}", SortOrder = 0 });
             return l;
         }
 
         var listings = new[]
         {
-            L(seller2, 0, "iPhone 13 128GB xanh, pin 89%",           ItemCondition.Used,        8_490_000m,  2,  30_000m, oldPrice: 8_990_000m),
-            L(seller2, 0, "Tai nghe Sony WH-1000XM4",               ItemCondition.Refurbished, 3_200_000m,  5,  25_000m),
-            L(seller2, 0, "Cáp sạc USB-C 2m bọc dù",                 ItemCondition.New,            89_000m, 120,  15_000m),
-            L(seller2, 1, "Laptop ThinkPad T480 i5 8GB/256GB",      ItemCondition.Used,        5_900_000m,  1,  50_000m, futurePrice: 5_500_000m),
-            L(seller2, 1, "Bàn phím cơ Keychron K2",                 ItemCondition.New,         1_750_000m,  8,  30_000m),
-            L(seller2, 1, "Chuột Logitech MX Master 3 (lỗi cuộn)",   ItemCondition.ForParts,      350_000m,  1,  20_000m),
-            L(seller2, 1, "Màn hình Dell 24 inch P2419H",            ItemCondition.Used,        2_100_000m, -4,  80_000m), // tạm ngừng, còn 3
-            L(seller1, 4, "Nồi cơm điện Sharp 1.8L",                 ItemCondition.Used,          450_000m,  3,  40_000m),
-            L(seller1, 4, "Quạt đứng Panasonic",                     ItemCondition.Used,          380_000m,  0,  60_000m), // đang bán nhưng hết hàng
-            L(seller1, 5, "Tem thư Việt Nam 1975 (bộ 10 con)",       ItemCondition.Used,          650_000m,  1,  15_000m, oldPrice: 720_000m),
-            L(seller1, 5, "Đồng hồ Orient cơ cổ",                    ItemCondition.Used,        2_800_000m,  1,  30_000m),
-            L(seller1, 3, "Áo khoác jean Levi's size M",             ItemCondition.Used,          420_000m,  2,  25_000m),
-            L(seller1, 3, "Giày Converse Chuck 70 size 41",          ItemCondition.New,         1_350_000m,  4,  30_000m),
-            L(seller3, 2, "Clean Code – Robert C. Martin",           ItemCondition.Used,          180_000m,  6,  20_000m),
-            L(seller3, 2, "Design Patterns (GoF) bản tiếng Anh",     ItemCondition.Used,          260_000m,  2,  20_000m),
-            L(seller3, 2, "Domain-Driven Design – Eric Evans",       ItemCondition.New,           690_000m, 10,  20_000m),
-            L(seller3, 2, "Sách giáo trình C# cơ bản (bản nháp)",    ItemCondition.New,           120_000m, -6,  20_000m, status: ListingStatus.Draft),
-            L(seller3, 2, "Từ điển Anh-Việt (đã ngừng bán)",         ItemCondition.Used,           90_000m, -1,  20_000m, status: ListingStatus.Ended),
+            L(seller2, 0, "iPhone 13 128GB xanh, pin 89%",           ItemCondition.Used,        8_490_000m,  2,  30_000m, "iphone13.jpg",         oldPrice: 8_990_000m),
+            L(seller2, 0, "Tai nghe Sony WH-1000XM4",               ItemCondition.Refurbished, 3_200_000m,  5,  25_000m, "sony-xm4.jpg"),
+            L(seller2, 0, "Cáp sạc USB-C 2m bọc dù",                 ItemCondition.New,            89_000m, 120,  15_000m, "usbc-cable.jpg"),
+            L(seller2, 1, "Laptop ThinkPad T480 i5 8GB/256GB",      ItemCondition.Used,        5_900_000m,  1,  50_000m, "thinkpad.jpg",         futurePrice: 5_500_000m),
+            L(seller2, 1, "Bàn phím cơ Keychron K2",                 ItemCondition.New,         1_750_000m,  8,  30_000m, "keychron-k2.jpg"),
+            L(seller2, 1, "Chuột Logitech MX Master 3 (lỗi cuộn)",   ItemCondition.ForParts,      350_000m,  1,  20_000m, "mx-master3.jpg"),
+            L(seller2, 1, "Màn hình Dell 24 inch P2419H",            ItemCondition.Used,        2_100_000m, -4,  80_000m, "dell-monitor.jpg"), // tạm ngừng, còn 3
+            L(seller1, 4, "Nồi cơm điện Sharp 1.8L",                 ItemCondition.Used,          450_000m,  3,  40_000m, "rice-cooker.jpg"),
+            L(seller1, 4, "Quạt đứng Panasonic",                     ItemCondition.Used,          380_000m,  0,  60_000m, "panasonic-fan.jpg"), // đang bán nhưng hết hàng
+            L(seller1, 5, "Tem thư Việt Nam 1975 (bộ 10 con)",       ItemCondition.Used,          650_000m,  1,  15_000m, "vietnam-stamps.jpg",   oldPrice: 720_000m),
+            L(seller1, 5, "Đồng hồ Orient cơ cổ",                    ItemCondition.Used,        2_800_000m,  1,  30_000m, "orient-watch.jpg"),
+            L(seller1, 3, "Áo khoác jean Levi's size M",             ItemCondition.Used,          420_000m,  2,  25_000m, "levis-jacket.jpg"),
+            L(seller1, 3, "Giày Converse Chuck 70 size 41",          ItemCondition.New,         1_350_000m,  4,  30_000m, "converse-chuck70.jpg"),
+            L(seller3, 2, "Clean Code – Robert C. Martin",           ItemCondition.Used,          180_000m,  6,  20_000m, "tech-books.jpg"),
+            L(seller3, 2, "Design Patterns (GoF) bản tiếng Anh",     ItemCondition.Used,          260_000m,  2,  20_000m, "tech-books.jpg"),
+            L(seller3, 2, "Domain-Driven Design – Eric Evans",       ItemCondition.New,           690_000m, 10,  20_000m, "tech-books.jpg"),
+            L(seller3, 2, "Sách giáo trình C# cơ bản (bản nháp)",    ItemCondition.New,           120_000m, -6,  20_000m, "tech-books.jpg",       status: ListingStatus.Draft),
+            L(seller3, 2, "Từ điển Anh-Việt (đã ngừng bán)",         ItemCondition.Used,           90_000m, -1,  20_000m, "tech-books.jpg",       status: ListingStatus.Ended),
         };
         db.Listings.AddRange(listings);
         await db.SaveChangesAsync();
