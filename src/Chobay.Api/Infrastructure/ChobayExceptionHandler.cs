@@ -103,7 +103,8 @@ public class ChobayExceptionHandler(IProblemDetailsService problemDetails, ILogg
         _ when code.EndsWith(".not_found") => StatusCodes.Status404NotFound,
         _ when code.EndsWith(".forbidden") || code == "seller.not_verified" => StatusCodes.Status403Forbidden,
         _ when code.EndsWith(".invalid_transition") || code.EndsWith(".insufficient") || code.Contains("duplicate")
-               || code.EndsWith(".not_active") || code.EndsWith("not_payable") || code.EndsWith(".order_expired") => StatusCodes.Status409Conflict,
+               || code.EndsWith(".not_active") || code.EndsWith("not_payable") || code.EndsWith(".order_expired")
+               || code.EndsWith(".price_changed") || code.EndsWith(".already_effective") => StatusCodes.Status409Conflict,
         _ => StatusCodes.Status400BadRequest,
     };
 }

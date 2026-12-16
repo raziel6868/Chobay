@@ -31,7 +31,8 @@ public class OrderService(
     public async Task<List<OrderSummaryDto>> GetMyOrdersAsync(int buyerId)
     {
         var list = await orders.GetByBuyerWithItemsAsync(buyerId);
-        return await MapSummariesAsync(list, users);
+        var fbOrderIds = await feedbacks.GetOrderIdsWithFeedbackByUserAsync(buyerId, list.Select(o => o.Id));
+        return await MapSummariesAsync(list, users, fbOrderIds);
     }
 
     public async Task<OrderDetailDto?> GetByIdAsync(int id, int userId, AdminPermission permissions)
@@ -159,16 +160,24 @@ public class OrderService(
             return false;
 
         var now = clock.GetUtcNow().UtcDateTime;
+        var originalStatus = order.Status;
+        order.Cancel(actor, req.Reason, now);
+
         await using var tx = await orders.BeginTransactionAsync();
 
-        order.Cancel(actor, req.Reason, now);
+        // Cập nhật trạng thái nguyên tử kèm điều kiện Status == originalStatus để tránh huỷ trùng hoặc huỷ đơn vừa đổi trạng thái.
+        var updated = await orders.TryCancelFromStatusAtomicAsync(order.Id, originalStatus, order.CancelReason!, now);
+        if (!updated)
+        {
+            await tx.RollbackAsync();
+            throw new DomainException("order.invalid_transition", "Trạng thái đơn hàng vừa thay đổi, không thể huỷ");
+        }
 
         foreach (var item in order.Items)
         {
             await listings.RestockAtomicAsync(item.ListingId, item.Quantity);
         }
 
-        await orders.SaveChangesAsync();
         await tx.CommitAsync();
         return true;
     }
@@ -176,7 +185,8 @@ public class OrderService(
     public async Task<List<OrderSummaryDto>> GetSellerOrdersAsync(int sellerId, OrderStatus? status)
     {
         var list = await orders.GetBySellerWithItemsAsync(sellerId, status);
-        return await MapSummariesAsync(list, users);
+        var fbOrderIds = await feedbacks.GetOrderIdsWithFeedbackByUserAsync(sellerId, list.Select(o => o.Id));
+        return await MapSummariesAsync(list, users, fbOrderIds);
     }
 
     public async Task<bool> ShipAsync(int id, int sellerId, ShipOrderRequest req)
@@ -223,7 +233,7 @@ public class OrderService(
             o.Items.Sum(i => i.Quantity))).ToList();
     }
 
-    internal static async Task<List<OrderSummaryDto>> MapSummariesAsync(List<Order> orderList, IUserRepository users)
+    internal static async Task<List<OrderSummaryDto>> MapSummariesAsync(List<Order> orderList, IUserRepository users, HashSet<int>? feedbackOrderIds = null)
     {
         var userIds = orderList.SelectMany(o => new[] { o.BuyerId, o.SellerId }).Distinct();
         var names = await users.GetDisplayNamesAsync(userIds);
@@ -246,7 +256,8 @@ public class OrderService(
             o.DeliveredAtUtc,
             o.CompletedAtUtc,
             o.CancelledAtUtc,
-            o.Items.Select(i => new OrderItemDto(i.ListingId, i.TitleSnapshot, i.UnitPrice, i.Quantity, i.LineTotal)).ToList()
+            o.Items.Select(i => new OrderItemDto(i.ListingId, i.TitleSnapshot, i.UnitPrice, i.Quantity, i.LineTotal)).ToList(),
+            HasLeftFeedback: feedbackOrderIds?.Contains(o.Id) ?? false
         )).ToList();
     }
 }

@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Globalization;
 using System.Security.Claims;
 using Chobay.Web.Services;
 using Microsoft.AspNetCore.Mvc;
@@ -101,12 +102,12 @@ public class IndexModel(ChobayApiClient api) : PageModel
         return RedirectToPage(new { Tab = "listings" });
     }
 
-    public async Task<IActionResult> OnPostChangePriceAsync(int id, decimal price, DateTime? effectiveFromUtc)
+    public async Task<IActionResult> OnPostChangePriceAsync(int id, decimal price, DateTime? effectiveFromLocal, int futureScheduledCount = 0)
     {
         Tab = "listings";
-        DateTime? when = effectiveFromUtc is null
+        DateTime? when = effectiveFromLocal is null
             ? null
-            : VietnamTime.ToUtcFromVietnam(effectiveFromUtc.Value);
+            : VietnamTime.ToUtcFromVietnam(effectiveFromLocal.Value);
 
         var res = await api.ChangeListingPriceAsync(id, price, when);
         if (!res.Ok)
@@ -116,9 +117,41 @@ public class IndexModel(ChobayApiClient api) : PageModel
             return Page();
         }
 
-        TempData["Flash"] = effectiveFromUtc is null
-            ? $"Đã cập nhật giá mới {price:N0} đ cho tin #{id}."
-            : $"Đã hẹn giờ cập nhật giá {price:N0} đ cho tin #{id}.";
+        if (when is null && futureScheduledCount > 0)
+        {
+            TempData["Flash"] = $"Đã cập nhật giá mới {price:N0} đ cho tin #{id}. Lưu ý: sản phẩm vẫn còn {futureScheduledCount} lịch hẹn giá sắp tới — hãy bấm Huỷ nếu không muốn giá tự đổi sau này.";
+        }
+        else if (when is null)
+        {
+            TempData["Flash"] = $"Đã cập nhật giá mới {price:N0} đ cho tin #{id}.";
+        }
+        else
+        {
+            TempData["Flash"] = $"Đã hẹn giờ cập nhật giá {price:N0} đ cho tin #{id} (áp dụng từ {VietnamTime.Format(when.Value)} giờ VN).";
+        }
+
+        return RedirectToPage(new { Tab = "listings" });
+    }
+
+    public async Task<IActionResult> OnPostCancelScheduledPriceAsync(int id, string effectiveFromUtc)
+    {
+        Tab = "listings";
+        if (!DateTime.TryParse(effectiveFromUtc, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsed))
+        {
+            Error = "Mốc thời gian hẹn giá không hợp lệ.";
+            await LoadAsync();
+            return Page();
+        }
+
+        var res = await api.CancelScheduledPriceAsync(id, parsed);
+        if (!res.Ok)
+        {
+            Error = res.Error;
+            await LoadAsync();
+            return Page();
+        }
+
+        TempData["Flash"] = $"Đã huỷ lịch hẹn giá của tin #{id}.";
         return RedirectToPage(new { Tab = "listings" });
     }
 
@@ -201,9 +234,17 @@ public class IndexModel(ChobayApiClient api) : PageModel
         }
         else if (Tab == "report")
         {
-            var repRes = await api.GetSalesReportAsync(From, To);
-            if (repRes.Ok && repRes.Data is not null) ReportRows = repRes.Data;
-            else Error ??= repRes.Error;
+            if (From.HasValue && To.HasValue && From > To)
+            {
+                Error = "Ngày bắt đầu không được lớn hơn ngày kết thúc.";
+                ReportRows = [];
+            }
+            else
+            {
+                var repRes = await api.GetSalesReportAsync(From, To);
+                if (repRes.Ok && repRes.Data is not null) ReportRows = repRes.Data;
+                else Error ??= repRes.Error;
+            }
         }
         else
         {

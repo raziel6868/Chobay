@@ -192,6 +192,7 @@ else
                         <form method="post" asp-page-handler="CheckoutBuyNow">
                             <input type="hidden" name="listingId" value="@bn.ListingId" />
                             <input type="hidden" name="BuyNow" value="@Model.BuyNow" />
+                            <input type="hidden" name="expectedTotal" value="@bnTotal.ToString(System.Globalization.CultureInfo.InvariantCulture)" />
                             <div class="mb-3">
                                 <label class="form-label small fw-semibold d-flex align-items-center gap-1">
                                     <i class="bi bi-geo-alt text-primary"></i>
@@ -268,6 +269,7 @@ else
                     }
 
                     <form method="post" asp-page-handler="Checkout">
+                        <input type="hidden" name="expectedTotal" value="@Model.Cart.GrandTotal.ToString(System.Globalization.CultureInfo.InvariantCulture)" />
                         <div class="mb-3">
                             <label class="form-label small fw-semibold d-flex align-items-center gap-1">
                                 <i class="bi bi-geo-alt text-primary"></i>

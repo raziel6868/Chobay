@@ -117,6 +117,8 @@
 
 @if (Model.Tab == "listings")
 {
+    var nowUtc = DateTime.UtcNow;
+    var minScheduleVn = VietnamTime.ToVietnam(nowUtc.AddMinutes(1)).ToString("yyyy-MM-ddTHH:mm");
     <div class="collapse @(showCreateCollapse ? "show" : "") mb-4" id="createListingCollapse">
         <div class="card chobay-card shadow-sm">
             <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
@@ -204,6 +206,14 @@
                     <tbody>
                         @foreach (var l in Model.Listings)
                         {
+                            var upcomingPrices = l.PriceHistory
+                                .Where(p => p.EffectiveFromUtc > nowUtc)
+                                .OrderBy(p => p.EffectiveFromUtc)
+                                .ToList();
+                            var pastPrices = l.PriceHistory
+                                .Where(p => p.EffectiveFromUtc <= nowUtc)
+                                .OrderByDescending(p => p.EffectiveFromUtc)
+                                .ToList();
                             <tr>
                                 <td>
                                     <div class="d-flex align-items-center gap-2">
@@ -247,31 +257,56 @@
                                     }
                                 </td>
                                 <td class="text-end">
-                                    @{
-                                        var nextScheduled = l.PriceHistory
-                                            .Where(p => p.EffectiveFromUtc > DateTime.UtcNow)
-                                            .OrderBy(p => p.EffectiveFromUtc)
-                                            .FirstOrDefault();
-                                    }
                                     <div class="fw-bold text-dark">@((l.CurrentPrice ?? 0m).ToString("N0")) đ</div>
                                     @if (l.PreviousPrice is not null)
                                     {
                                         <div class="text-muted text-decoration-line-through" style="font-size: 0.78rem;">@l.PreviousPrice.Value.ToString("N0") đ</div>
                                     }
-                                    @if (nextScheduled is not null)
+                                    @if (upcomingPrices.Count > 0)
                                     {
-                                        <div class="text-info-emphasis mt-1" style="font-size: 0.72rem;">
-                                            <i class="bi bi-clock-history me-1"></i>Hẹn giá: @nextScheduled.Price.ToString("N0") đ (@VietnamTime.Format(nextScheduled.EffectiveFromUtc))
+                                        <div class="mt-2 p-2 rounded-3 bg-info-subtle border border-info-subtle text-start" style="font-size: 0.74rem;">
+                                            <div class="fw-semibold text-info-emphasis mb-1">
+                                                <i class="bi bi-clock-history me-1"></i>Sắp áp dụng
+                                            </div>
+                                            <div class="d-flex flex-column gap-1">
+                                                @foreach (var sp in upcomingPrices)
+                                                {
+                                                    var normalizedUtc = sp.EffectiveFromUtc.Kind == DateTimeKind.Unspecified
+                                                        ? DateTime.SpecifyKind(sp.EffectiveFromUtc, DateTimeKind.Utc)
+                                                        : sp.EffectiveFromUtc.ToUniversalTime();
+                                                    var utcIso = normalizedUtc.ToString("O");
+                                                    <div class="d-flex align-items-center justify-content-between gap-2">
+                                                        <span class="text-info-emphasis">@sp.Price.ToString("N0") đ · @VietnamTime.Format(sp.EffectiveFromUtc)</span>
+                                                        @if (l.Status != "Ended")
+                                                        {
+                                                            <form method="post" asp-page-handler="CancelScheduledPrice" class="d-inline">
+                                                                <input type="hidden" name="id" value="@l.Id" />
+                                                                <input type="hidden" name="effectiveFromUtc" value="@utcIso" />
+                                                                <button type="submit" class="btn btn-link btn-sm p-0 text-danger text-decoration-none fw-semibold" style="font-size: 0.74rem;">
+                                                                    Huỷ
+                                                                </button>
+                                                            </form>
+                                                        }
+                                                    </div>
+                                                }
+                                            </div>
                                         </div>
                                     }
-                                    @if (l.PriceHistory.Count > 1)
+                                    @if (pastPrices.Count > 1)
                                     {
                                         <details class="mt-1 text-start" style="font-size: 0.72rem;">
-                                            <summary class="text-muted" style="cursor: pointer;">Lịch sử giá (@l.PriceHistory.Count)</summary>
+                                            <summary class="text-muted" style="cursor: pointer;">Lịch sử giá đã áp dụng (@pastPrices.Count)</summary>
                                             <ul class="list-unstyled mb-0 mt-1 text-muted">
-                                                @foreach (var ph in l.PriceHistory.OrderByDescending(x => x.EffectiveFromUtc))
+                                                @for (var idx = 0; idx < pastPrices.Count; idx++)
                                                 {
-                                                    <li>@VietnamTime.Format(ph.EffectiveFromUtc): <strong>@ph.Price.ToString("N0") đ</strong></li>
+                                                    var ph = pastPrices[idx];
+                                                    <li>
+                                                        @VietnamTime.Format(ph.EffectiveFromUtc): <strong>@ph.Price.ToString("N0") đ</strong>
+                                                        @if (idx == 0)
+                                                        {
+                                                            <span class="text-success fw-semibold">(Đang áp dụng)</span>
+                                                        }
+                                                    </li>
                                                 }
                                             </ul>
                                         </details>
@@ -282,13 +317,15 @@
                                     {
                                         <form method="post" asp-page-handler="ChangePrice" class="d-flex flex-wrap gap-1 align-items-center">
                                             <input type="hidden" name="id" value="@l.Id" />
+                                            <input type="hidden" name="futureScheduledCount" value="@upcomingPrices.Count" />
                                             <input type="number" name="price" step="0.01" min="0.01" placeholder="Giá mới"
                                                    class="form-control form-control-sm" style="width: 105px;" required />
-                                            <input type="datetime-local" name="effectiveFromUtc"
+                                            <input type="datetime-local" name="effectiveFromLocal" min="@minScheduleVn"
                                                    class="form-control form-control-sm" style="width: 165px;"
                                                    data-bs-toggle="tooltip" title="Để trống nếu áp dụng giá mới ngay" />
                                             <button type="submit" class="btn btn-sm btn-outline-primary">Đổi giá</button>
                                         </form>
+                                        <div class="text-muted mt-1" style="font-size: 0.72rem;">Giờ VN (để trống = áp dụng ngay)</div>
                                     }
                                     else
                                     {
@@ -427,9 +464,19 @@ else if (Model.Tab == "orders")
                                 </a>
                                 @if (o.Status == "Delivered" || o.Status == "Completed")
                                 {
-                                    <a class="btn btn-sm btn-outline-primary" asp-page="/Orders/Detail" asp-route-id="@o.Id">
-                                        <i class="bi bi-star me-1"></i>Đánh giá người mua
-                                    </a>
+                                    var withinWindow = o.DeliveredAtUtc is not null && DateTime.UtcNow <= o.DeliveredAtUtc.Value.AddDays(60);
+                                    if (o.HasLeftFeedback)
+                                    {
+                                        <span class="badge bg-success-subtle text-success border border-success-subtle">
+                                            <i class="bi bi-check2 me-1"></i>Đã đánh giá
+                                        </span>
+                                    }
+                                    else if (withinWindow)
+                                    {
+                                        <a class="btn btn-sm btn-outline-primary" asp-page="/Orders/Detail" asp-route-id="@o.Id">
+                                            <i class="bi bi-star me-1"></i>Đánh giá người mua
+                                        </a>
+                                    }
                                 }
                                 @if (o.Status == "Paid")
                                 {

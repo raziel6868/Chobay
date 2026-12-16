@@ -17,6 +17,7 @@ public interface IListingRepository
     IQueryable<ListingODataDto> QueryCatalogOData(DateTime nowUtc);
     Task<bool> TryReserveStockAtomicAsync(int listingId, int quantity);
     Task RestockAtomicAsync(int listingId, int quantity, CancellationToken ct = default);
+    Task<int> PauseAllActiveBySellerAtomicAsync(int sellerId);
     Task AddAsync(Listing listing);
     Task SaveChangesAsync();
 }

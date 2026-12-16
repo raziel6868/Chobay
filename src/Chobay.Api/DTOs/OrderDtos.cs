@@ -48,7 +48,7 @@ public record AddToCartRequest(int ListingId, int Quantity);
 
 public record UpdateCartItemRequest(int Quantity);
 
-public record CheckoutRequest(int AddressId, List<int>? ListingIds = null);
+public record CheckoutRequest(int AddressId, List<int>? ListingIds = null, decimal? ExpectedTotal = null);
 
 public record CheckoutOrderDto(int OrderId, int SellerId, decimal Total);
 
@@ -77,7 +77,8 @@ public record OrderSummaryDto(
     DateTime? DeliveredAtUtc,
     DateTime? CompletedAtUtc,
     DateTime? CancelledAtUtc,
-    List<OrderItemDto> Items);
+    List<OrderItemDto> Items,
+    bool HasLeftFeedback = false);
 
 public record FeedbackDto(
     int Id,

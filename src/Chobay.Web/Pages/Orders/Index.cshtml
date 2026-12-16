@@ -128,23 +128,30 @@ else
                                     </button>
                                 </form>
                             }
-                            else if (o.Status == "Delivered")
+                            else if (o.Status == "Delivered" || o.Status == "Completed")
                             {
-                                <form method="post" asp-page-handler="Complete">
-                                    <input type="hidden" name="orderId" value="@o.Id" />
-                                    <button type="submit" class="btn btn-sm btn-dark">
-                                        <i class="bi bi-check2-all me-1"></i>Hoàn tất
-                                    </button>
-                                </form>
-                                <a class="btn btn-sm btn-outline-primary" asp-page="/Orders/Detail" asp-route-id="@o.Id">
-                                    <i class="bi bi-star me-1"></i>Đánh giá
-                                </a>
-                            }
-                            else if (o.Status == "Completed")
-                            {
-                                <a class="btn btn-sm btn-outline-primary" asp-page="/Orders/Detail" asp-route-id="@o.Id">
-                                    <i class="bi bi-star me-1"></i>Đánh giá
-                                </a>
+                                var withinFeedbackWindow = o.DeliveredAtUtc is not null && DateTime.UtcNow <= o.DeliveredAtUtc.Value.AddDays(60);
+                                if (o.Status == "Delivered")
+                                {
+                                    <form method="post" asp-page-handler="Complete">
+                                        <input type="hidden" name="orderId" value="@o.Id" />
+                                        <button type="submit" class="btn btn-sm btn-dark">
+                                            <i class="bi bi-check2-all me-1"></i>Hoàn tất
+                                        </button>
+                                    </form>
+                                }
+                                if (o.HasLeftFeedback)
+                                {
+                                    <span class="badge bg-success-subtle text-success border border-success-subtle">
+                                        <i class="bi bi-check2 me-1"></i>Đã đánh giá
+                                    </span>
+                                }
+                                else if (withinFeedbackWindow)
+                                {
+                                    <a class="btn btn-sm btn-outline-primary" asp-page="/Orders/Detail" asp-route-id="@o.Id">
+                                        <i class="bi bi-star me-1"></i>Đánh giá
+                                    </a>
+                                }
                             }
                         </div>
                     </div>

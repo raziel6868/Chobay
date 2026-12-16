@@ -24,6 +24,19 @@ public class FeedbackRepository(ChobayDbContext db) : IFeedbackRepository
             .Select(f => f.Rating)
             .ToListAsync();
 
+    public async Task<HashSet<int>> GetOrderIdsWithFeedbackByUserAsync(int fromUserId, IEnumerable<int> orderIds)
+    {
+        var ids = orderIds.Distinct().ToList();
+        if (ids.Count == 0) return [];
+
+        var result = await db.Feedbacks
+            .AsNoTracking()
+            .Where(f => f.FromUserId == fromUserId && ids.Contains(f.OrderId))
+            .Select(f => f.OrderId)
+            .ToListAsync();
+        return result.ToHashSet();
+    }
+
     public Task AddAsync(Feedback feedback)
     {
         db.Feedbacks.Add(feedback);

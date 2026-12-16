@@ -11,6 +11,7 @@ public class IndexModel(ChobayApiClient api) : PageModel
     public const int PermModerateListings = 1 << 1; // 2
     public const int PermManageUsers      = 1 << 2; // 4
     public const int PermViewAllOrders    = 1 << 3; // 8
+    public const int PermManageAdmins     = 1 << 6; // 64
 
     public int CurrentUserId => int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : 0;
     public int PermissionMask => int.TryParse(User.FindFirstValue(WebClaims.Permissions), out var p) ? p : 0;
@@ -18,6 +19,7 @@ public class IndexModel(ChobayApiClient api) : PageModel
     public bool HasModerateListings => (PermissionMask & PermModerateListings) == PermModerateListings;
     public bool HasManageUsers      => (PermissionMask & PermManageUsers) == PermManageUsers;
     public bool HasViewAllOrders    => (PermissionMask & PermViewAllOrders) == PermViewAllOrders;
+    public bool HasManageAdmins     => (PermissionMask & PermManageAdmins) == PermManageAdmins;
 
     public string RoleTitle => AdminRoleLabel(PermissionMask);
 

@@ -130,6 +130,15 @@ public class ListingRepository(ChobayDbContext db) : IListingRepository
             SET Stock = CASE WHEN Stock >= 0 THEN Stock + {quantity} ELSE Stock - {quantity} END
             WHERE Id = {listingId}", ct);
 
+    public Task<int> PauseAllActiveBySellerAtomicAsync(int sellerId)
+        // Khoá tài khoản → lật bit Stock sang âm để tạm ngừng toàn bộ tin đang bán của seller.
+        => db.Database.ExecuteSqlInterpolatedAsync($@"
+            UPDATE Listings
+            SET Stock = ~Stock
+            WHERE SellerId = {sellerId}
+              AND Status = {(int)ListingStatus.Published}
+              AND Stock >= 0");
+
     public Task AddAsync(Listing listing)
     {
         db.Listings.Add(listing);

@@ -66,6 +66,15 @@ public class CheckoutService(
         // Tách giỏ hàng thành từng OrderDraft theo SellerId (combined shipping).
         var drafts = CheckoutCalculator.Split(lines);
 
+        // Nếu client gửi ExpectedTotal (tổng tiền hiển thị trước khi bấm đặt) mà giá/ship vừa đổi → báo 409 để xác nhận lại.
+        var actualTotal = drafts.Sum(d => d.Total);
+        if (req.ExpectedTotal.HasValue && req.ExpectedTotal.Value != actualTotal)
+        {
+            throw new DomainException(
+                "checkout.price_changed",
+                $"Giá sản phẩm hoặc phí vận chuyển vừa thay đổi (tổng mới: {actualTotal:N0} đ). Vui lòng kiểm tra lại giỏ hàng trước khi đặt.");
+        }
+
         // Chạy toàn bộ quá trình giữ kho nguyên tử + tạo đơn + dọn giỏ trong MỘT transaction.
         await using var tx = await orders.BeginTransactionAsync();
 

@@ -158,6 +158,14 @@ public class ChobayApiClient(HttpClient http)
     public Task<ApiResult<object>> ChangeListingPriceAsync(int id, decimal price, DateTime? effectiveFromUtc)
         => PostAsync<object>($"api/listings/{id}/prices", new { price, effectiveFromUtc });
 
+    public Task<ApiResult<object>> CancelScheduledPriceAsync(int listingId, DateTime effectiveFromUtc)
+    {
+        var utc = effectiveFromUtc.Kind == DateTimeKind.Unspecified
+            ? DateTime.SpecifyKind(effectiveFromUtc, DateTimeKind.Utc)
+            : effectiveFromUtc.ToUniversalTime();
+        return DeleteAsync<object>($"api/listings/{listingId}/prices?effectiveFromUtc={Uri.EscapeDataString(utc.ToString("O"))}");
+    }
+
     // ------------------------------------------------------------ Giỏ hàng & Thanh toán
     public Task<ApiResult<List<AddressDto>>> GetAddressesAsync()
         => GetAsync<List<AddressDto>>("api/addresses");
@@ -177,8 +185,8 @@ public class ChobayApiClient(HttpClient http)
     public Task<ApiResult<object>> RemoveCartItemAsync(int listingId)
         => DeleteAsync<object>($"api/cart/items/{listingId}");
 
-    public Task<ApiResult<List<CheckoutOrderDto>>> CheckoutAsync(int addressId, List<int>? listingIds = null)
-        => PostAsync<List<CheckoutOrderDto>>("api/checkout", new { addressId, listingIds });
+    public Task<ApiResult<List<CheckoutOrderDto>>> CheckoutAsync(int addressId, List<int>? listingIds = null, decimal? expectedTotal = null)
+        => PostAsync<List<CheckoutOrderDto>>("api/checkout", new { addressId, listingIds, expectedTotal });
 
     public Task<ApiResult<PayResponse>> PayOrderAsync(int orderId, string method, string idempotencyKey)
         => PostAsync<PayResponse>($"api/orders/{orderId}/pay", new { method },

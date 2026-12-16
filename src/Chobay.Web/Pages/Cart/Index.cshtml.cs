@@ -77,7 +77,7 @@ public class IndexModel(ChobayApiClient api) : PageModel
         return RedirectToPage(new { buyNow = BuyNow });
     }
 
-    public async Task<IActionResult> OnPostCheckoutBuyNowAsync(int listingId)
+    public async Task<IActionResult> OnPostCheckoutBuyNowAsync(int listingId, decimal? expectedTotal)
     {
         if (SelectedAddressId <= 0)
         {
@@ -86,7 +86,7 @@ public class IndexModel(ChobayApiClient api) : PageModel
             return Page();
         }
 
-        var res = await api.CheckoutAsync(SelectedAddressId, [listingId]);
+        var res = await api.CheckoutAsync(SelectedAddressId, [listingId], expectedTotal);
         if (!res.Ok)
         {
             Error = res.Error;
@@ -98,7 +98,7 @@ public class IndexModel(ChobayApiClient api) : PageModel
         return RedirectToPage("/Orders/Index");
     }
 
-    public async Task<IActionResult> OnPostCheckoutAsync()
+    public async Task<IActionResult> OnPostCheckoutAsync(decimal? expectedTotal)
     {
         if (SelectedAddressId <= 0)
         {
@@ -107,7 +107,7 @@ public class IndexModel(ChobayApiClient api) : PageModel
             return Page();
         }
 
-        var res = await api.CheckoutAsync(SelectedAddressId);
+        var res = await api.CheckoutAsync(SelectedAddressId, null, expectedTotal);
         if (!res.Ok)
         {
             Error = res.Error;

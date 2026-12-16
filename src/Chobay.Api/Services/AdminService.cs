@@ -1,5 +1,6 @@
 using Chobay.Api.DTOs;
 using Chobay.Api.Repositories;
+using Chobay.Domain.Admin;
 using Chobay.Domain.Common;
 using Chobay.Domain.Listings;
 
@@ -9,8 +10,8 @@ public interface IAdminService
 {
     Task<AdminDashboardDto> GetDashboardAsync();
     Task<List<AdminUserDto>> GetUsersAsync();
-    Task<bool> LockUserAsync(int id, int callerId);
-    Task<bool> UnlockUserAsync(int id);
+    Task<bool> LockUserAsync(int id, int callerId, AdminPermission callerPermissions);
+    Task<bool> UnlockUserAsync(int id, AdminPermission callerPermissions);
     Task<List<AdminListingDto>> GetListingsAsync();
     Task<bool> HideListingAsync(int id);
     Task<List<OrderSummaryDto>> GetAllOrdersAsync();
@@ -60,7 +61,7 @@ public class AdminService(
             u.CreatedAtUtc)).ToList();
     }
 
-    public async Task<bool> LockUserAsync(int id, int callerId)
+    public async Task<bool> LockUserAsync(int id, int callerId, AdminPermission callerPermissions)
     {
         if (id == callerId)
             throw new DomainException("admin.cannot_lock_self", "Không thể tự khoá tài khoản quản trị của chính mình");
@@ -68,16 +69,27 @@ public class AdminService(
         var user = await users.FindByIdAsync(id);
         if (user is null) return false;
 
+        if (user.AdminPermissions != AdminPermission.None && !Permissions.HasAll(callerPermissions, AdminPermission.ManageAdmins))
+            throw new DomainException("admin.manage_admins.forbidden", "Chỉ quản trị toàn quyền mới được thao tác trên tài khoản quản trị khác");
+
+        // Khoá tài khoản và tạm ngừng toàn bộ tin đang bán của seller trong cùng một transaction.
+        await using var tx = await orders.BeginTransactionAsync();
         user.IsLocked = true;
         await users.SaveChangesAsync();
+        await listings.PauseAllActiveBySellerAtomicAsync(user.Id);
+        await tx.CommitAsync();
         return true;
     }
 
-    public async Task<bool> UnlockUserAsync(int id)
+    public async Task<bool> UnlockUserAsync(int id, AdminPermission callerPermissions)
     {
         var user = await users.FindByIdAsync(id);
         if (user is null) return false;
 
+        if (user.AdminPermissions != AdminPermission.None && !Permissions.HasAll(callerPermissions, AdminPermission.ManageAdmins))
+            throw new DomainException("admin.manage_admins.forbidden", "Chỉ quản trị toàn quyền mới được thao tác trên tài khoản quản trị khác");
+
+        // Chỉ mở khoá tài khoản; không tự động mở bán lại các tin đã tạm ngừng.
         user.IsLocked = false;
         await users.SaveChangesAsync();
         return true;

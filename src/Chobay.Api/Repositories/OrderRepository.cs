@@ -121,6 +121,17 @@ public class OrderRepository(ChobayDbContext db) : IOrderRepository
         return affected > 0;
     }
 
+    public async Task<bool> TryCancelFromStatusAtomicAsync(int orderId, OrderStatus expectedStatus, string reason, DateTime cancelledAtUtc, CancellationToken ct = default)
+    {
+        var affected = await db.Orders
+            .Where(o => o.Id == orderId && o.Status == expectedStatus)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(o => o.Status, OrderStatus.Cancelled)
+                .SetProperty(o => o.CancelReason, reason)
+                .SetProperty(o => o.CancelledAtUtc, cancelledAtUtc), ct);
+        return affected > 0;
+    }
+
     public Task SaveChangesAsync(CancellationToken ct = default)
         => db.SaveChangesAsync(ct);
 }

@@ -165,4 +165,26 @@ public class Listing
     }
 
     public decimal? CurrentPrice(DateTime nowUtc) => PriceSchedule.CurrentPrice(Prices, nowUtc);
+
+    /// <summary>
+    /// Huỷ một lịch hẹn giá trong tương lai (EffectiveFromUtc &gt; nowUtc). Không bao giờ xoá giá đã hoặc đang áp dụng.
+    /// Quy tắc:
+    ///   - tin đã Ended → "listing.invalid_transition"
+    ///   - không tìm thấy mốc giá → "price.not_found"
+    ///   - mốc giá đã hoặc đang có hiệu lực (&lt;= nowUtc) hoặc là mức giá duy nhất → "price.already_effective"
+    /// </summary>
+    public void CancelScheduledPrice(DateTime effectiveFromUtc, DateTime nowUtc)
+    {
+        if (Status == ListingStatus.Ended)
+            throw new DomainException("listing.invalid_transition", "Không thể thay đổi lịch giá tin đã kết thúc");
+
+        var target = Prices.FirstOrDefault(p => p.EffectiveFromUtc == effectiveFromUtc);
+        if (target is null)
+            throw new DomainException("price.not_found", "Không tìm thấy lịch hẹn giá cần huỷ");
+
+        if (target.EffectiveFromUtc <= nowUtc || Prices.Count <= 1)
+            throw new DomainException("price.already_effective", "Không thể xoá mức giá đã hoặc đang áp dụng; chỉ được huỷ lịch hẹn giá trong tương lai");
+
+        Prices.Remove(target);
+    }
 }

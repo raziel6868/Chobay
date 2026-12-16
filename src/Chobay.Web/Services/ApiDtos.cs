@@ -119,7 +119,8 @@ public record OrderSummaryDto(
     DateTime? DeliveredAtUtc,
     DateTime? CompletedAtUtc,
     DateTime? CancelledAtUtc,
-    List<OrderItemDto> Items);
+    List<OrderItemDto> Items,
+    bool HasLeftFeedback = false);
 
 public record FeedbackDto(
     int Id,

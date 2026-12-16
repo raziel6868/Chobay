@@ -44,6 +44,11 @@ public class ListingsController(IListingService listings) : ControllerBase
     public async Task<IActionResult> ChangePrice(int id, ChangePriceRequest req)
         => await listings.ChangePriceAsync(id, User.GetUserId(), req) ? NoContent() : NotFound();
 
+    [Authorize]
+    [HttpDelete("{id:int}/prices")]
+    public async Task<IActionResult> CancelScheduledPrice(int id, [FromQuery] DateTime effectiveFromUtc)
+        => await listings.CancelScheduledPriceAsync(id, User.GetUserId(), effectiveFromUtc) ? NoContent() : NotFound();
+
     [AllowAnonymous]
     [HttpGet("{id:int}")]
     public async Task<ActionResult<ListingDetailDto>> GetById(int id)

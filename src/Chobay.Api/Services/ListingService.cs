@@ -13,6 +13,7 @@ public interface IListingService
     Task<bool> ResumeAsync(int id, int sellerId);
     Task<bool> EndAsync(int id, int sellerId);
     Task<bool> ChangePriceAsync(int id, int sellerId, ChangePriceRequest req);
+    Task<bool> CancelScheduledPriceAsync(int id, int sellerId, DateTime effectiveFromUtc);
     Task<ListingDetailDto?> GetDetailAsync(int id, int? callerId, bool canModerate = false);
     Task<List<SellerListingDto>> GetSellerListingsAsync(int sellerId);
     IQueryable<ListingODataDto> QueryCatalogOData();
@@ -121,6 +122,20 @@ public class ListingService(
                 : req.EffectiveFromUtc.Value.ToUniversalTime();
 
         listing.ChangePrice(req.Price, effectiveUtc, now);
+        await listings.SaveChangesAsync();
+        return true;
+    }
+
+    public async Task<bool> CancelScheduledPriceAsync(int id, int sellerId, DateTime effectiveFromUtc)
+    {
+        var listing = await listings.FindOwnedWithPricesAsync(id, sellerId);
+        if (listing is null) return false;
+
+        var targetUtc = effectiveFromUtc.Kind == DateTimeKind.Unspecified
+            ? DateTime.SpecifyKind(effectiveFromUtc, DateTimeKind.Utc)
+            : effectiveFromUtc.ToUniversalTime();
+
+        listing.CancelScheduledPrice(targetUtc, clock.GetUtcNow().UtcDateTime);
         await listings.SaveChangesAsync();
         return true;
     }
