@@ -97,7 +97,7 @@ builder.Services.AddRateLimiter(o =>
 // ---------------------------------------------------------------- MVC, OData, CSV, lỗi, OpenAPI
 builder.Services
     .AddControllers(o => o.OutputFormatters.Add(new CsvSalesReportOutputFormatter()))
-    // Enum ra/vào JSON dạng chữ ("Paid", "MockPayPal") cho dễ đọc thay vì số.
+    // Enum ra/vào JSON dạng chữ ("Paid", "ChobayPay") cho dễ đọc thay vì số.
     .AddJsonOptions(o => o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()))
     .AddOData(opt => opt
         .Select()

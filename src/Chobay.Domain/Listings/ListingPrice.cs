@@ -2,12 +2,9 @@ using Chobay.Domain.Common;
 
 namespace Chobay.Domain.Listings;
 
-// ============================================================================
-// LÁT 1 – NGƯỜI 1
-// Bài giảng của thầy: TÁCH dữ liệu phụ thuộc thời gian (giá) khỏi bảng sản phẩm.
-// ListingPrice là THỰC THỂ YẾU: không có Id riêng, khoá chính = (ListingId, EffectiveFromUtc).
-// Đổi giá = INSERT dòng mới, KHÔNG BAO GIỜ UPDATE → lịch sử giá tự nhiên được giữ.
-// ============================================================================
+// Tách dữ liệu giá theo thời điểm khỏi bảng sản phẩm.
+// ListingPrice là thực thể yếu: không có Id riêng, khoá chính = (ListingId, EffectiveFromUtc).
+// Đổi giá = INSERT dòng mới, không sửa dòng cũ để lưu toàn bộ lịch sử giá.
 
 public class ListingPrice
 {

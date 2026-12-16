@@ -2,9 +2,7 @@ using Chobay.Domain.Common;
 
 namespace Chobay.Domain.Listings;
 
-// ============================================================================
-// LÁT 1 – NGƯỜI 1 (Người bán & Sản phẩm)
-// Bài giảng của thầy: GỘP "số lượng" và "còn kinh doanh" vào MỘT cột INT.
+// Gộp "số lượng" và "trạng thái kinh doanh" vào một cột INT:
 //
 //   Raw >= 0  →  đang bán,  số lượng = Raw
 //   Raw <  0  →  tạm ngừng, số lượng = ~Raw   (~x = -x - 1, lật toàn bộ bit)

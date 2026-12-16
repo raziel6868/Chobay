@@ -11,13 +11,12 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Chobay.Api.Data;
 
 /// <summary>
-/// Dữ liệu mẫu để demo. Mọi tài khoản dùng chung mật khẩu <see cref="DemoPassword"/>.
-/// LƯU Ý: dữ liệu được gán thẳng vào property (không đi qua method domain) vì các method domain
-/// đang ở giai đoạn TDD (chưa implement). Stock ghi bằng giá trị thô theo quy ước lật bit.
+/// Dữ liệu khởi tạo mặc định cho hệ thống. Mọi tài khoản dùng chung mật khẩu <see cref="DefaultPassword"/>.
+/// Dữ liệu được gán trực tiếp vào entity khi seed; tồn kho ghi bằng giá trị thô theo quy ước dấu bit.
 /// </summary>
 public static class DbSeeder
 {
-    public const string DemoPassword = "Chobay@123";
+    public const string DefaultPassword = "Chobay@123";
 
     public static async Task MigrateAndSeedAsync(IServiceProvider services)
     {
@@ -45,29 +44,29 @@ public static class DbSeeder
         User U(string email, string name, bool seller = false, AdminPermission perm = AdminPermission.None)
         {
             var u = new User { Email = email, DisplayName = name, IsSellerVerified = seller, AdminPermissions = perm, CreatedAtUtc = now.AddDays(-90) };
-            u.PasswordHash = hasher.HashPassword(u, DemoPassword);
+            u.PasswordHash = hasher.HashPassword(u, DefaultPassword);
             return u;
         }
 
         // ------------------------------------------------------------ Users
-        var superAdmin = U("superadmin@chobay.local", "Super Admin", perm: Permissions.SuperAdmin);
-        var monitor    = U("monitor@chobay.local", "Monitor", perm: Permissions.Monitor);
-        var support    = U("support@chobay.local", "Support", perm: Permissions.Support);
-        var seller1    = U("seller1@chobay.local", "Đồ Cũ Hà Nội", seller: true);
-        var seller2    = U("seller2@chobay.local", "Tech Corner", seller: true);
-        var seller3    = U("seller3@chobay.local", "Nhà Sách Nhỏ", seller: true);
-        var newSeller  = U("newseller@chobay.local", "Người bán chưa xác minh");
-        var buyer1     = U("buyer1@chobay.local", "Nguyễn Văn An");
-        var buyer2     = U("buyer2@chobay.local", "Trần Thị Bình");
-        var buyer3     = U("buyer3@chobay.local", "Lê Minh Châu");
+        var superAdmin = U("admin.chobay@gmail.com", "Trần Quốc Huy", perm: Permissions.SuperAdmin);
+        var monitor    = U("vanhanh.chobay@gmail.com", "Phạm Hoàng Nam", perm: Permissions.Monitor);
+        var support    = U("cskh.chobay@gmail.com", "Vũ Thanh Thảo", perm: Permissions.Support);
+        var seller1    = U("docuhanoi.shop@gmail.com", "Đồ Cũ Hà Nội", seller: true);
+        var seller2    = U("techcorner.vn@gmail.com", "Tech Corner", seller: true);
+        var seller3    = U("nhasachnho.vn@gmail.com", "Nhà Sách Nhỏ", seller: true);
+        var newSeller  = U("khoi.nguyenminh@gmail.com", "Nguyễn Minh Khôi");
+        var buyer1     = U("an.nguyenvan98@gmail.com", "Nguyễn Văn An");
+        var buyer2     = U("binh.tranthi99@gmail.com", "Trần Thị Bình");
+        var buyer3     = U("chau.leminh2001@gmail.com", "Lê Minh Châu");
         db.Users.AddRange(superAdmin, monitor, support, seller1, seller2, seller3, newSeller, buyer1, buyer2, buyer3);
         await db.SaveChangesAsync();
 
-        db.Addresses.AddRange(
-            new Address { UserId = buyer1.Id, FullName = "Nguyễn Văn An", Phone = "0901000001", Line = "12 Trần Duy Hưng, Cầu Giấy", City = "Hà Nội", IsDefault = true },
-            new Address { UserId = buyer1.Id, FullName = "Nguyễn Văn An (công ty)", Phone = "0901000001", Line = "Toà FPT, Duy Tân", City = "Hà Nội" },
-            new Address { UserId = buyer2.Id, FullName = "Trần Thị Bình", Phone = "0902000002", Line = "45 Nguyễn Huệ, Quận 1", City = "TP. Hồ Chí Minh", IsDefault = true },
-            new Address { UserId = buyer3.Id, FullName = "Lê Minh Châu", Phone = "0903000003", Line = "8 Bạch Đằng, Hải Châu", City = "Đà Nẵng", IsDefault = true });
+        var buyer1Addr = new Address { UserId = buyer1.Id, FullName = "Nguyễn Văn An", Phone = "0912345678", Line = "12 Trần Duy Hưng, Cầu Giấy", City = "Hà Nội", IsDefault = true };
+        var buyer1OfficeAddr = new Address { UserId = buyer1.Id, FullName = "Nguyễn Văn An (công ty)", Phone = "0912345678", Line = "Toà FPT, Duy Tân", City = "Hà Nội" };
+        var buyer2Addr = new Address { UserId = buyer2.Id, FullName = "Trần Thị Bình", Phone = "0983456789", Line = "45 Nguyễn Huệ, Quận 1", City = "TP. Hồ Chí Minh", IsDefault = true };
+        var buyer3Addr = new Address { UserId = buyer3.Id, FullName = "Lê Minh Châu", Phone = "0905678912", Line = "8 Bạch Đằng, Hải Châu", City = "Đà Nẵng", IsDefault = true };
+        db.Addresses.AddRange(buyer1Addr, buyer1OfficeAddr, buyer2Addr, buyer3Addr);
 
         // ------------------------------------------------------------ Categories
         var cats = new[] { "Điện thoại & Phụ kiện", "Máy tính", "Sách", "Thời trang", "Đồ gia dụng", "Đồ sưu tầm" }
@@ -113,20 +112,25 @@ public static class DbSeeder
             L(seller3, 2, "Clean Code – Robert C. Martin",           ItemCondition.Used,          180_000m,  6,  20_000m, "tech-books.jpg"),
             L(seller3, 2, "Design Patterns (GoF) bản tiếng Anh",     ItemCondition.Used,          260_000m,  2,  20_000m, "tech-books.jpg"),
             L(seller3, 2, "Domain-Driven Design – Eric Evans",       ItemCondition.New,           690_000m, 10,  20_000m, "tech-books.jpg"),
-            L(seller3, 2, "Sách giáo trình C# cơ bản (bản nháp)",    ItemCondition.New,           120_000m, -6,  20_000m, "tech-books.jpg",       status: ListingStatus.Draft),
-            L(seller3, 2, "Từ điển Anh-Việt (đã ngừng bán)",         ItemCondition.Used,           90_000m, -1,  20_000m, "tech-books.jpg",       status: ListingStatus.Ended),
+            L(seller3, 2, "Sách giáo trình C# cơ bản",             ItemCondition.New,           120_000m, -6,  20_000m, "tech-books.jpg",       status: ListingStatus.Draft),
+            L(seller3, 2, "Từ điển Anh-Việt Oxford",                ItemCondition.Used,           90_000m, -1,  20_000m, "tech-books.jpg",       status: ListingStatus.Ended),
         };
         db.Listings.AddRange(listings);
         await db.SaveChangesAsync();
 
-        // ------------------------------------------------------------ Orders mẫu (đủ mọi trạng thái để demo Lát 2 & 3)
-        string Addr(User u) => $"{u.DisplayName}, 09xxxxxxxx, địa chỉ mẫu";
+        // ------------------------------------------------------------ Đơn hàng khởi tạo theo các trạng thái
+        var buyerAddresses = new Dictionary<int, string>
+        {
+            [buyer1.Id] = buyer1Addr.ToSnapshot(),
+            [buyer2.Id] = buyer2Addr.ToSnapshot(),
+            [buyer3.Id] = buyer3Addr.ToSnapshot(),
+        };
         Order O(User buyer, Listing l, decimal unit, int qty, OrderStatus status, int daysAgo)
         {
             var created = now.AddDays(-daysAgo);
             var o = new Order
             {
-                BuyerId = buyer.Id, SellerId = l.SellerId, Status = status, ShippingAddress = Addr(buyer),
+                BuyerId = buyer.Id, SellerId = l.SellerId, Status = status, ShippingAddress = buyerAddresses[buyer.Id],
                 Subtotal = unit * qty, ShippingFee = l.ShippingFee, Total = unit * qty + l.ShippingFee, CreatedAtUtc = created,
                 Items = [new OrderItem { ListingId = l.Id, TitleSnapshot = l.Title, UnitPrice = unit, Quantity = qty }],
             };
@@ -152,8 +156,8 @@ public static class DbSeeder
 
         db.Payments.AddRange(new[] { completed1, completed2, completed3 }.Select(o => new Payment
         {
-            OrderId = o.Id, Amount = o.Total, Method = PaymentMethod.MockPayPal, Status = PaymentStatus.Succeeded,
-            IdempotencyKey = $"seed-{o.Id}", ProviderTxnId = $"MOCK-{o.Id:D6}", CreatedAtUtc = o.PaidAtUtc!.Value,
+            OrderId = o.Id, Amount = o.Total, Method = PaymentMethod.ChobayPay, Status = PaymentStatus.Succeeded,
+            IdempotencyKey = $"cbp-order-{o.Id:D6}", ProviderTxnId = $"CBP-{o.Id:D6}", CreatedAtUtc = o.PaidAtUtc!.Value,
         }));
 
         db.Feedbacks.AddRange(

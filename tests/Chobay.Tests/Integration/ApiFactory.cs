@@ -40,8 +40,8 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 
     public HttpClient Anonymous() => CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
 
-    /// <summary>Đăng nhập bằng tài khoản seed (mật khẩu demo) và trả về client đã gắn Bearer token.</summary>
-    public async Task<HttpClient> LoginAs(string email, string password = DbSeeder.DemoPassword)
+    /// <summary>Đăng nhập bằng tài khoản seed và trả về client đã gắn Bearer token.</summary>
+    public async Task<HttpClient> LoginAs(string email, string password = DbSeeder.DefaultPassword)
     {
         var client = Anonymous();
         var res = await client.PostAsJsonAsync("/api/auth/login", new { email, password });

@@ -2,9 +2,7 @@ using Chobay.Domain.Common;
 
 namespace Chobay.Domain.Orders;
 
-// ============================================================================
-// LÁT 2 – NGƯỜI 2 (Người mua: Giỏ → Đơn → Thanh toán)
-// ============================================================================
+// Quy trình giỏ hàng, tách đơn theo người bán và xử lý thanh toán.
 
 /// <summary>Một dòng trong giỏ, đã kèm giá HIỆN TẠI của tin (lấy từ ListingPrice lúc checkout).</summary>
 public record CheckoutLine(int ListingId, int SellerId, string Title, decimal UnitPrice, int Quantity, decimal ShippingFee);
@@ -69,7 +67,7 @@ public static class PaymentExpiryPolicy
         => order.Status == OrderStatus.PendingPayment && nowUtc >= order.CreatedAtUtc + window;
 }
 
-public enum PaymentMethod { MockPayPal = 0, CashOnDelivery = 1 }
+public enum PaymentMethod { ChobayPay = 0, CashOnDelivery = 1 }
 
 public enum PaymentStatus { Succeeded = 0, Failed = 1 }
 
@@ -95,7 +93,7 @@ public static class PaymentRules
     /// Kiểm tra trước khi thu tiền:
     ///   - order.Status khác PendingPayment → DomainException "payment.order_not_payable"
     ///   - amount khác order.Total (so sánh chính xác, không làm tròn) → "payment.amount_mismatch"
-    /// Lý do: KHÔNG tin số tiền do client gửi lên (lỗi có thật ở một project tham khảo).
+    /// Lý do: không tin số tiền do client gửi lên, luôn đối chiếu với tổng đơn ở server.
     /// </summary>
     public static void EnsurePayable(Order order, decimal amount)
     {

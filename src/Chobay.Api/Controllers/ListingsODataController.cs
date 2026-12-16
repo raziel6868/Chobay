@@ -11,7 +11,7 @@ public class ListingsODataController(IListingService listings) : ODataController
 {
     /// <summary>
     /// OData endpoint (BR-CAT-02): chỉ trả tin Published (Status = 1) và đang bán (Stock >= 0).
-    /// Tận dụng dấu của cột Stock (bài giảng lật bit): Stock >= 0 nghĩa là đang kinh doanh.
+    /// Dựa vào dấu cột Stock: Stock >= 0 nghĩa là tin đang kinh doanh.
     /// </summary>
     [HttpGet("Listings")]
     [EnableQuery(

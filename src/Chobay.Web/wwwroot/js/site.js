@@ -16,20 +16,6 @@ document.addEventListener("submit", function (e) {
     }
 });
 
-// Điền nhanh tài khoản trải nghiệm trên trang đăng nhập
-window.fillDemoLogin = function (email, password) {
-    const emailInput = document.getElementById("Email") || document.querySelector('input[name="Email"]');
-    const passwordInput = document.getElementById("Password") || document.querySelector('input[name="Password"]');
-    if (emailInput) {
-        emailInput.value = email || "";
-        emailInput.dispatchEvent(new Event("input", { bubbles: true }));
-    }
-    if (passwordInput) {
-        passwordInput.value = password || "Chobay@123";
-        passwordInput.dispatchEvent(new Event("input", { bubbles: true }));
-    }
-};
-
 // Chuyển ảnh chính khi bấm ảnh thu nhỏ ở trang chi tiết sản phẩm
 window.switchListingImage = function (thumbEl, url) {
     const mainImg = document.getElementById("mainListingImage") || document.querySelector("[data-gallery-main]");

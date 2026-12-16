@@ -40,7 +40,7 @@ public record UserDto(int Id, string Email, string DisplayName, bool IsSellerVer
 public record LoginResponse(string AccessToken, DateTime ExpiresAtUtc, UserDto User);
 
 /// <summary>
-/// Client gọi Chobay.Api. Mỗi lát thêm method của mình vào đây (hoặc tách partial class theo lát).
+/// Client gọi Chobay.Api cho các nghiệp vụ danh mục, tin đăng, giỏ hàng, đơn hàng và quản trị.
 /// </summary>
 public class ChobayApiClient(HttpClient http)
 {
@@ -52,7 +52,7 @@ public class ChobayApiClient(HttpClient http)
     public Task<ApiResult<UserDto>> RegisterAsync(string email, string password, string displayName)
         => PostAsync<UserDto>("api/auth/register", new { email, password, displayName });
 
-    // ------------------------------------------------------------ Lát 1: Danh mục & Tin đăng
+    // ------------------------------------------------------------ Danh mục & Tin đăng
     public Task<ApiResult<List<CategoryDto>>> GetCategoriesAsync()
         => GetAsync<List<CategoryDto>>("api/categories");
 
@@ -77,7 +77,7 @@ public class ChobayApiClient(HttpClient http)
     public Task<ApiResult<object>> ChangeListingPriceAsync(int id, decimal price, DateTime effectiveFromUtc)
         => PostAsync<object>($"api/listings/{id}/prices", new { price, effectiveFromUtc });
 
-    // ------------------------------------------------------------ Lát 2: Địa chỉ, Giỏ hàng, Checkout, Thanh toán
+    // ------------------------------------------------------------ Giỏ hàng & Thanh toán
     public Task<ApiResult<List<AddressDto>>> GetAddressesAsync()
         => GetAsync<List<AddressDto>>("api/addresses");
 
@@ -106,7 +106,7 @@ public class ChobayApiClient(HttpClient http)
     public Task<ApiResult<object>> CancelOrderAsync(int orderId, string reason)
         => PostAsync<object>($"api/orders/{orderId}/cancel", new { reason });
 
-    // ------------------------------------------------------------ Lát 2 & 3: Đơn hàng, Giao hàng, Feedback, Báo cáo
+    // ------------------------------------------------------------ Đơn hàng & Đánh giá
     public Task<ApiResult<List<OrderSummaryDto>>> GetMyOrdersAsync()
         => GetAsync<List<OrderSummaryDto>>("api/orders");
 
@@ -155,7 +155,7 @@ public class ChobayApiClient(HttpClient http)
         return qs.Count == 0 ? "api/seller/sales-report" : $"api/seller/sales-report?{string.Join("&", qs)}";
     }
 
-    // ------------------------------------------------------------ Lát 3: Quản trị
+    // ------------------------------------------------------------ Quản trị
     public Task<ApiResult<AdminDashboardDto>> GetAdminDashboardAsync()
         => GetAsync<AdminDashboardDto>("api/admin/dashboard");
 

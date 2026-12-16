@@ -14,7 +14,7 @@ public class IndexModel(ChobayApiClient api) : PageModel
     public async Task<IActionResult> OnPostPayAsync(int orderId, string method, string idempotencyKey)
     {
         var key = string.IsNullOrWhiteSpace(idempotencyKey) ? Guid.NewGuid().ToString("N") : idempotencyKey;
-        var res = await api.PayOrderAsync(orderId, string.IsNullOrWhiteSpace(method) ? "MockPayPal" : method, key);
+        var res = await api.PayOrderAsync(orderId, string.IsNullOrWhiteSpace(method) ? "ChobayPay" : method, key);
         if (!res.Ok)
         {
             Error = res.Error;

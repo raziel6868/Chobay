@@ -11,19 +11,19 @@ public class AuthApiTests(ApiFactory api)
     [Fact]
     public async Task Login_with_seeded_account_returns_jwt_and_user_info()
     {
-        var res = await api.Anonymous().PostAsJsonAsync("/api/auth/login", new { email = "buyer1@chobay.local", password = "Chobay@123" });
+        var res = await api.Anonymous().PostAsJsonAsync("/api/auth/login", new { email = "an.nguyenvan98@gmail.com", password = "Chobay@123" });
 
         Assert.Equal(HttpStatusCode.OK, res.StatusCode);
         var json = await HttpAssert.Json(res);
         Assert.False(string.IsNullOrEmpty(json.GetProperty("accessToken").GetString()));
-        Assert.Equal("buyer1@chobay.local", json.GetProperty("user").GetProperty("email").GetString());
+        Assert.Equal("an.nguyenvan98@gmail.com", json.GetProperty("user").GetProperty("email").GetString());
         Assert.False(json.GetProperty("user").TryGetProperty("passwordHash", out _)); // không bao giờ lộ hash
     }
 
     [Fact]
     public async Task Wrong_password_returns_401_with_problem_code()
     {
-        var res = await api.Anonymous().PostAsJsonAsync("/api/auth/login", new { email = "buyer1@chobay.local", password = "sai-mat-khau" });
+        var res = await api.Anonymous().PostAsJsonAsync("/api/auth/login", new { email = "an.nguyenvan98@gmail.com", password = "sai-mat-khau" });
         Assert.Equal(HttpStatusCode.Unauthorized, res.StatusCode);
         Assert.Equal("auth.invalid_credentials", await HttpAssert.ProblemCode(res));
     }
@@ -33,20 +33,20 @@ public class AuthApiTests(ApiFactory api)
     {
         Assert.Equal(HttpStatusCode.Unauthorized, (await api.Anonymous().GetAsync("/api/auth/me")).StatusCode);
 
-        var client = await api.LoginAs("seller2@chobay.local");
+        var client = await api.LoginAs("techcorner.vn@gmail.com");
         var me = await HttpAssert.Json(await client.GetAsync("/api/auth/me"));
-        Assert.Equal("seller2@chobay.local", me.GetProperty("email").GetString());
+        Assert.Equal("techcorner.vn@gmail.com", me.GetProperty("email").GetString());
         Assert.True(me.GetProperty("isSellerVerified").GetBoolean());
     }
 
     [Fact]
     public async Task Register_then_login_works_and_password_is_hashed_in_db()
     {
-        var res = await api.Anonymous().PostAsJsonAsync("/api/auth/register", new { email = "moi@chobay.local", password = "MatKhau@1", displayName = "Người mới" });
+        var res = await api.Anonymous().PostAsJsonAsync("/api/auth/register", new { email = "khachhang.moi@gmail.com", password = "MatKhau@1", displayName = "Người mới" });
         Assert.Equal(HttpStatusCode.Created, res.StatusCode);
 
-        await api.LoginAs("moi@chobay.local", "MatKhau@1");
-        var hash = await api.Db(db => db.Users.Where(u => u.Email == "moi@chobay.local").Select(u => u.PasswordHash).SingleAsync());
+        await api.LoginAs("khachhang.moi@gmail.com", "MatKhau@1");
+        var hash = await api.Db(db => db.Users.Where(u => u.Email == "khachhang.moi@gmail.com").Select(u => u.PasswordHash).SingleAsync());
         Assert.DoesNotContain("MatKhau@1", hash);
     }
 
@@ -54,10 +54,10 @@ public class AuthApiTests(ApiFactory api)
     public async Task Register_cannot_self_assign_admin_or_seller_verification()
     {
         var res = await api.Anonymous().PostAsJsonAsync("/api/auth/register",
-            new { email = "hacker@chobay.local", password = "MatKhau@1", displayName = "Hacker", adminPermissions = 127, isSellerVerified = true });
+            new { email = "nguoidung.la@gmail.com", password = "MatKhau@1", displayName = "Hacker", adminPermissions = 127, isSellerVerified = true });
         Assert.Equal(HttpStatusCode.Created, res.StatusCode);
 
-        var user = await api.Db(db => db.Users.SingleAsync(u => u.Email == "hacker@chobay.local"));
+        var user = await api.Db(db => db.Users.SingleAsync(u => u.Email == "nguoidung.la@gmail.com"));
         Assert.Equal(0, (int)user.AdminPermissions);
         Assert.False(user.IsSellerVerified);
     }
@@ -65,7 +65,7 @@ public class AuthApiTests(ApiFactory api)
     [Fact]
     public async Task Duplicate_email_returns_409()
     {
-        var res = await api.Anonymous().PostAsJsonAsync("/api/auth/register", new { email = "BUYER1@chobay.local", password = "MatKhau@1", displayName = "Trùng" });
+        var res = await api.Anonymous().PostAsJsonAsync("/api/auth/register", new { email = "AN.NGUYENVAN98@gmail.com", password = "MatKhau@1", displayName = "Trùng" });
         Assert.Equal(HttpStatusCode.Conflict, res.StatusCode);
         Assert.Equal("auth.email_taken", await HttpAssert.ProblemCode(res));
     }

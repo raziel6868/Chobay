@@ -26,7 +26,7 @@ public class Slice2ApiTests(ApiFactory api)
     public async Task BR_CHK_02_two_buyers_racing_for_the_last_item_only_one_wins()
     {
         // Chuẩn bị: một tin đang bán còn ĐÚNG 1 món.
-        var sellerId = await UserId("seller2@chobay.local");
+        var sellerId = await UserId("techcorner.vn@gmail.com");
         var listingId = await api.Db(async db =>
         {
             var cat = await db.Categories.Select(c => c.Id).FirstAsync();
@@ -40,12 +40,12 @@ public class Slice2ApiTests(ApiFactory api)
             await db.SaveChangesAsync();
             return l.Id;
         });
-        var b1 = await UserId("buyer1@chobay.local");
-        var b2 = await UserId("buyer2@chobay.local");
+        var b1 = await UserId("an.nguyenvan98@gmail.com");
+        var b2 = await UserId("binh.tranthi99@gmail.com");
         await ClearCart(b1);
         await ClearCart(b2);
-        var c1 = await api.LoginAs("buyer1@chobay.local");
-        var c2 = await api.LoginAs("buyer2@chobay.local");
+        var c1 = await api.LoginAs("an.nguyenvan98@gmail.com");
+        var c2 = await api.LoginAs("binh.tranthi99@gmail.com");
         await AddToCart(c1, listingId, 1);
         await AddToCart(c2, listingId, 1);
         var a1 = await DefaultAddressId(b1);
@@ -65,9 +65,9 @@ public class Slice2ApiTests(ApiFactory api)
     [Fact]
     public async Task BR_CHK_02_cart_with_two_sellers_creates_two_orders_and_reserves_stock()
     {
-        var b3 = await UserId("buyer3@chobay.local");
+        var b3 = await UserId("chau.leminh2001@gmail.com");
         await ClearCart(b3);
-        var client = await api.LoginAs("buyer3@chobay.local");
+        var client = await api.LoginAs("chau.leminh2001@gmail.com");
         var cleanCode = await ListingId("Clean Code");   // seller3, 180.000, ship 20.000, còn 6
         var cable = await ListingId("Cáp sạc USB-C");    // seller2,  89.000, ship 15.000, còn 120
         await AddToCart(client, cleanCode, 2);
@@ -88,16 +88,16 @@ public class Slice2ApiTests(ApiFactory api)
     [Fact]
     public async Task BR_PAY_01_paying_twice_with_same_idempotency_key_charges_once()
     {
-        var b2 = await UserId("buyer2@chobay.local");
+        var b2 = await UserId("binh.tranthi99@gmail.com");
         await ClearCart(b2);
-        var client = await api.LoginAs("buyer2@chobay.local");
+        var client = await api.LoginAs("binh.tranthi99@gmail.com");
         await AddToCart(client, await ListingId("Bàn phím cơ Keychron"), 1);
         var checkout = await HttpAssert.Json(await client.PostAsJsonAsync("/api/checkout", new { addressId = await DefaultAddressId(b2) }));
         var orderId = checkout[0].GetProperty("orderId").GetInt32();
 
         async Task<HttpResponseMessage> Pay(HttpClient c, string key)
         {
-            var req = new HttpRequestMessage(HttpMethod.Post, $"/api/orders/{orderId}/pay") { Content = JsonContent.Create(new { method = "MockPayPal" }) };
+            var req = new HttpRequestMessage(HttpMethod.Post, $"/api/orders/{orderId}/pay") { Content = JsonContent.Create(new { method = "ChobayPay" }) };
             req.Headers.Add("Idempotency-Key", key);
             return await c.SendAsync(req);
         }
@@ -115,7 +115,7 @@ public class Slice2ApiTests(ApiFactory api)
         Assert.Equal(HttpStatusCode.Conflict, third.StatusCode);
         Assert.Equal("payment.order_not_payable", await HttpAssert.ProblemCode(third));
 
-        var stranger = await api.LoginAs("buyer1@chobay.local"); // trả tiền hộ đơn người khác → coi như không tồn tại
+        var stranger = await api.LoginAs("an.nguyenvan98@gmail.com"); // trả tiền hộ đơn người khác → coi như không tồn tại
         Assert.Equal(HttpStatusCode.NotFound, (await Pay(stranger, "key-stranger")).StatusCode);
     }
 }

@@ -56,7 +56,7 @@ public class ChobayDbContext(DbContextOptions<ChobayDbContext> options) : DbCont
             e.Property(x => x.Title).HasMaxLength(120);
             e.Property(x => x.Status).HasConversion<int>();
             e.Property(x => x.Condition).HasConversion<int>();
-            // Bài giảng của thầy: Stock là MỘT cột INT có dấu (xem StockLevel).
+            // Stock lưu bằng một cột INT có dấu (xem StockLevel).
             e.Property(x => x.Stock)
                 .HasConversion(s => s.Raw, raw => StockLevel.FromRaw(raw))
                 .HasColumnName("Stock");

@@ -2,11 +2,8 @@ using Chobay.Domain.Common;
 
 namespace Chobay.Domain.Admin;
 
-// ============================================================================
-// LÁT 3 – NGƯỜI 3 (Sau bán hàng & Quản trị)
-// Bài giảng của thầy: lưu phân quyền bằng BITMASK trong một cột INT.
-// Mỗi quyền chiếm đúng 1 bit; một người có nhiều quyền = OR các bit lại.
-// ============================================================================
+// Phân quyền quản trị dạng BITMASK trong một cột INT.
+// Mỗi quyền chiếm đúng 1 bit; kết hợp nhiều quyền bằng phép OR.
 
 [Flags]
 public enum AdminPermission
@@ -26,7 +23,7 @@ public static class Permissions
     /// <summary>Tất cả các bit hợp lệ = 127 (0111 1111).</summary>
     public const AdminPermission All = (AdminPermission)127;
 
-    // Các "gói quyền" (preset) theo loại admin mà đề yêu cầu (monitor, support...).
+    // Các nhóm quyền cấu hình sẵn theo từng vai trò quản trị.
     public const AdminPermission Monitor    = AdminPermission.ViewDashboard | AdminPermission.ViewAllOrders;                                    //  9
     public const AdminPermission Moderator  = AdminPermission.ViewDashboard | AdminPermission.ModerateListings | AdminPermission.ManageUsers;    //  7
     public const AdminPermission Support    = AdminPermission.ViewDashboard | AdminPermission.ViewAllOrders | AdminPermission.ResolveDisputes;   // 25

@@ -103,7 +103,7 @@ public class OrderService(
             Method = req.Method,
             Status = PaymentStatus.Succeeded,
             IdempotencyKey = key,
-            ProviderTxnId = $"MOCK-{Guid.NewGuid():N}"[..15].ToUpperInvariant(),
+            ProviderTxnId = $"CBP-{Guid.NewGuid():N}"[..14].ToUpperInvariant(),
             CreatedAtUtc = now,
         };
         await payments.AddAsync(payment);

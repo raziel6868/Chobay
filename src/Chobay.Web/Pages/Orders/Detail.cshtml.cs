@@ -39,7 +39,7 @@ public class DetailModel(ChobayApiClient api) : PageModel
 
     public static string PaymentMethodLabel(string method) => method switch
     {
-        "MockPayPal" => "Ví ChobayPay",
+        "ChobayPay" => "Ví ChobayPay",
         "CashOnDelivery" => "Thanh toán khi nhận hàng (COD)",
         _ => method,
     };

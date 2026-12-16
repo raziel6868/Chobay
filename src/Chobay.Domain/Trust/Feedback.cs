@@ -4,9 +4,7 @@ using Chobay.Domain.Orders;
 
 namespace Chobay.Domain.Trust;
 
-// ============================================================================
-// LÁT 3 – NGƯỜI 3 (Sau bán hàng & Quản trị)
-// ============================================================================
+// Quy tắc đánh giá sau giao dịch, kiểm soát truy cập và tự động hoàn tất đơn hàng.
 
 public enum FeedbackRating { Positive = 1, Neutral = 0, Negative = -1 }
 
@@ -38,7 +36,7 @@ public static class FeedbackRules
     ///   2. đơn chưa Delivered/Completed → "feedback.order_not_delivered"
     ///   3. nowUtc &gt; DeliveredAtUtc + Window → "feedback.window_closed"
     ///   4. seller đánh giá buyer mà rating khác Positive → "feedback.seller_positive_only"
-    ///      (quy tắc quan sát từ eBay: người bán chỉ được để đánh giá tích cực cho người mua)
+    ///      (người bán chỉ được để đánh giá tích cực cho người mua)
     /// buyer → BuyerToSeller; seller → SellerToBuyer.
     /// </summary>
     public static FeedbackDirection Validate(Order order, int fromUserId, FeedbackRating rating, DateTime nowUtc)

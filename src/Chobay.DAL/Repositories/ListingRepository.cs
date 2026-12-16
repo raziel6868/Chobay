@@ -111,7 +111,7 @@ public class ListingRepository(ChobayDbContext db) : IListingRepository
 
     public async Task<bool> TryReserveStockAtomicAsync(int listingId, int quantity)
     {
-        // Bài giảng lật bit: tin tạm ngừng có Stock < 0, nên điều kiện Stock >= @q
+        // Tin tạm ngừng có Stock < 0, nên điều kiện Stock >= @q
         // kiểm tra ĐỒNG THỜI "đang bán" và "đủ số lượng" ngay trong một câu UPDATE nguyên tử.
         var affected = await db.Database.ExecuteSqlInterpolatedAsync($@"
             UPDATE Listings

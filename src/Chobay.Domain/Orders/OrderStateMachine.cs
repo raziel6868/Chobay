@@ -2,16 +2,11 @@ using Chobay.Domain.Common;
 
 namespace Chobay.Domain.Orders;
 
-// ============================================================================
-// Máy trạng thái đơn hàng (dùng chung cho Người 2 và Người 3)
+// Máy trạng thái đơn hàng:
 //
 //   PendingPayment ──(System: thanh toán OK)──▶ Paid ──(Seller)──▶ Shipped ──(Buyer/System)──▶ Delivered ──(Buyer/System)──▶ Completed
 //        │                                          │
 //        └──(Buyer/System)──▶ Cancelled ◀──(Seller/Admin)──┘
-//
-// Người 2 sở hữu: PendingPayment → Paid / Cancelled, Paid → Cancelled
-// Người 3 sở hữu: Paid → Shipped → Delivered → Completed
-// ============================================================================
 
 public enum OrderStatus { PendingPayment = 0, Paid = 1, Shipped = 2, Delivered = 3, Completed = 4, Cancelled = 5 }
 

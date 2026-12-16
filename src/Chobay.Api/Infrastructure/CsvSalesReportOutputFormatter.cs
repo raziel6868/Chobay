@@ -7,7 +7,7 @@ using Microsoft.Net.Http.Headers;
 namespace Chobay.Api.Infrastructure;
 
 /// <summary>
-/// Custom OutputFormatter (PRN232 Ch3 Content Negotiation):
+/// Custom OutputFormatter (Content Negotiation):
 /// khi client gửi header Accept: text/csv, tự động xuất danh sách SalesReportRow thành CSV UTF-8.
 /// </summary>
 public sealed class CsvSalesReportOutputFormatter : TextOutputFormatter

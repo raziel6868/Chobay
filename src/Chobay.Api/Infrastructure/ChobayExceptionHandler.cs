@@ -7,7 +7,7 @@ namespace Chobay.Api.Infrastructure;
 /// <summary>
 /// Chuyển exception thành ProblemDetails thống nhất (RFC 9457), phân biệt rõ lỗi client (4xx) và lỗi server (5xx):
 ///   DomainException       → 4xx, kèm "code" để client/test biết chính xác lý do
-///   NotImplementedException → 501, nói rõ phần nào chưa làm (giai đoạn TDD)
+///   NotImplementedException → 501, thông báo chức năng chưa được triển khai
 ///   còn lại              → 500, KHÔNG trả chi tiết exception ra ngoài
 /// </summary>
 public class ChobayExceptionHandler(IProblemDetailsService problemDetails, ILogger<ChobayExceptionHandler> logger) : IExceptionHandler

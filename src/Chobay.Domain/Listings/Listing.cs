@@ -3,7 +3,7 @@ using Chobay.Domain.Common;
 namespace Chobay.Domain.Listings;
 
 // ============================================================================
-// LÁT 1 – NGƯỜI 1. Vòng đời tin đăng:
+// Vòng đời tin đăng:
 //
 //   Draft ──Publish──▶ Published(đang bán) ⇄ Published(tạm ngừng) ──End──▶ Ended
 //     └───────────────────────End──────────────────────────────────────────▲

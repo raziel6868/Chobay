@@ -27,7 +27,7 @@ public record ListingODataDto(
     string? ThumbnailUrl,
     DateTime CreatedAtUtc);
 
-// ---- Lát 1: Sản phẩm & Danh mục ----
+// ---- Danh mục & Tin đăng ----
 public record CategoryDto(int Id, string Name);
 public record ListingImageDto(int Id, string Url, int SortOrder);
 public record ListingPriceDto(decimal Price, DateTime EffectiveFromUtc);
@@ -71,7 +71,7 @@ public record SellerListingDto(
 
 public record CreateListingResponse(int Id);
 
-// ---- Lát 2: Địa chỉ, Giỏ hàng, Checkout, Thanh toán ----
+// ---- Giỏ hàng & Thanh toán ----
 public record AddressDto(int Id, string FullName, string Phone, string Line, string City, bool IsDefault, string Snapshot);
 
 public record CartLineDto(
@@ -98,7 +98,7 @@ public record CartDto(List<CartSellerGroupDto> Groups, int TotalItems, decimal G
 public record CheckoutOrderDto(int OrderId, int SellerId, decimal Total);
 public record PayResponse(int PaymentId, string ProviderTxnId);
 
-// ---- Lát 2 & 3: Đơn hàng, Giao hàng, Feedback, Báo cáo ----
+// ---- Đơn hàng & Đánh giá ----
 public record OrderItemDto(int ListingId, string TitleSnapshot, decimal UnitPrice, int Quantity, decimal LineTotal);
 
 public record OrderSummaryDto(
@@ -167,7 +167,7 @@ public record SalesReportRowDto(
     decimal Total,
     int ItemCount);
 
-// ---- Lát 3: Quản trị ----
+// ---- Quản trị ----
 public record OrderStatusCountDto(string Status, int Count);
 
 public record AdminDashboardDto(

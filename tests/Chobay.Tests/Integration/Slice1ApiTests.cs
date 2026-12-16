@@ -21,7 +21,7 @@ public class Slice1ApiTests(ApiFactory api)
     [Fact]
     public async Task BR_CAT_01_unverified_seller_gets_403()
     {
-        var client = await api.LoginAs("newseller@chobay.local");
+        var client = await api.LoginAs("khoi.nguyenminh@gmail.com");
         var res = await client.PostAsJsonAsync("/api/listings", NewListingBody(await CategoryId("Máy tính")));
 
         Assert.Equal(HttpStatusCode.Forbidden, res.StatusCode);
@@ -31,7 +31,7 @@ public class Slice1ApiTests(ApiFactory api)
     [Fact]
     public async Task BR_CAT_01_verified_seller_creates_draft_stored_with_flipped_stock()
     {
-        var client = await api.LoginAs("seller2@chobay.local");
+        var client = await api.LoginAs("techcorner.vn@gmail.com");
         var res = await client.PostAsJsonAsync("/api/listings", NewListingBody(await CategoryId("Máy tính")));
 
         Assert.Equal(HttpStatusCode.Created, res.StatusCode);

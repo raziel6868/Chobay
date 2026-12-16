@@ -28,7 +28,7 @@ public class Order
 
     public List<OrderItem> Items { get; set; } = [];
 
-    // ------------------------------------------------------------------ Người 2
+    // ------------------------------------------------------------------ Khởi tạo & thanh toán
 
     /// <summary>
     /// Tạo đơn từ một OrderDraft (kết quả CheckoutCalculator.Split). Quy tắc:
@@ -84,7 +84,7 @@ public class Order
         CancelledAtUtc = nowUtc;
     }
 
-    // ------------------------------------------------------------------ Người 3
+    // ------------------------------------------------------------------ Giao hàng & hoàn tất
 
     /// <summary>Paid → Shipped (Actor.Seller). carrier hoặc trackingNumber rỗng → "order.tracking_required".</summary>
     public void MarkShipped(string carrier, string trackingNumber, DateTime nowUtc)

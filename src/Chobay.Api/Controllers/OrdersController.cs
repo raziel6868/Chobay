@@ -71,7 +71,7 @@ public class OrdersController(IOrderService orders, IFeedbackService feedbacks) 
         => await feedbacks.GetSellerFeedbackSummaryAsync(id);
 
     /// <summary>
-    /// Báo cáo doanh thu người bán (PRN232 Ch3 Content Negotiation):
+    /// Báo cáo doanh thu người bán (Content Negotiation):
     /// trả JSON mặc định hoặc CSV nếu gửi Accept: text/csv.
     /// </summary>
     [HttpGet("/api/seller/sales-report")]
