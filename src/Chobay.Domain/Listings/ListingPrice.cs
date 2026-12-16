@@ -23,19 +23,31 @@ public static class PriceSchedule
     /// Không có dòng nào thoả → null (chưa có giá). Thứ tự của danh sách đầu vào là tuỳ ý.
     /// </summary>
     public static decimal? CurrentPrice(IEnumerable<ListingPrice> prices, DateTime atUtc)
-        => throw new NotImplementedException("BR-CAT-03: Người 1 implement");
+        => prices
+            .Where(p => p.EffectiveFromUtc <= atUtc)
+            .OrderByDescending(p => p.EffectiveFromUtc)
+            .Select(p => (decimal?)p.Price)
+            .FirstOrDefault();
 
     /// <summary>
     /// Giá liền trước giá đang áp dụng (để hiển thị "Giá trước đó"). Không có → null.
     /// Giá hẹn giờ trong tương lai KHÔNG được tính.
     /// </summary>
     public static decimal? PreviousPrice(IEnumerable<ListingPrice> prices, DateTime atUtc)
-        => throw new NotImplementedException("BR-CAT-03: Người 1 implement");
+        => prices
+            .Where(p => p.EffectiveFromUtc <= atUtc)
+            .OrderByDescending(p => p.EffectiveFromUtc)
+            .Skip(1)
+            .Select(p => (decimal?)p.Price)
+            .FirstOrDefault();
 
     /// <summary>
     /// Giá hợp lệ khi &gt; 0 và có tối đa 2 chữ số thập phân.
     /// Vi phạm → DomainException "price.invalid".
     /// </summary>
     public static void EnsureValidPrice(decimal price)
-        => throw new NotImplementedException("BR-CAT-03: Người 1 implement");
+    {
+        if (price <= 0 || decimal.Round(price, 2) != price)
+            throw new DomainException("price.invalid", "Giá phải lớn hơn 0 và có tối đa 2 chữ số thập phân");
+    }
 }

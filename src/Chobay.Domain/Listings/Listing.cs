@@ -48,8 +48,7 @@ public class Listing
     public List<ListingImage> Images { get; set; } = [];
 
     /// <summary>Đang hiển thị để bán và mua được: Published + Stock đang bán + còn hàng.</summary>
-    public bool IsPurchasable
-        => throw new NotImplementedException("BR-CAT-01: Người 1 implement");
+    public bool IsPurchasable => Status == ListingStatus.Published && Stock.IsActive && Stock.Quantity > 0;
 
     /// <summary>
     /// Tạo bản nháp. Quy tắc:
@@ -61,23 +60,81 @@ public class Listing
     /// </summary>
     public static Listing CreateDraft(int sellerId, bool sellerVerified, int categoryId, string title, string description,
         ItemCondition condition, decimal initialPrice, int quantity, decimal shippingFee, DateTime nowUtc)
-        => throw new NotImplementedException("BR-CAT-01: Người 1 implement");
+    {
+        if (!sellerVerified)
+            throw new DomainException("seller.not_verified", "Tài khoản người bán chưa được xác minh");
+
+        var cleanTitle = title?.Trim() ?? "";
+        if (string.IsNullOrWhiteSpace(cleanTitle) || cleanTitle.Length > 120)
+            throw new DomainException("listing.invalid_title", "Tiêu đề phải từ 1 đến 120 ký tự");
+
+        if (quantity < 1)
+            throw new DomainException("stock.invalid_amount", "Số lượng ban đầu phải ít nhất là 1");
+
+        if (shippingFee < 0)
+            throw new DomainException("listing.invalid_shipping", "Phí vận chuyển không được âm");
+
+        PriceSchedule.EnsureValidPrice(initialPrice);
+
+        return new Listing
+        {
+            SellerId = sellerId,
+            CategoryId = categoryId,
+            Title = cleanTitle,
+            Description = description?.Trim() ?? "",
+            Condition = condition,
+            ShippingFee = shippingFee,
+            Status = ListingStatus.Draft,
+            Stock = StockLevel.Paused(quantity),
+            CreatedAtUtc = nowUtc,
+            Prices =
+            [
+                new ListingPrice
+                {
+                    EffectiveFromUtc = nowUtc,
+                    Price = initialPrice,
+                },
+            ],
+        };
+    }
 
     /// <summary>Draft → Published (Stock chuyển sang đang bán). Trạng thái khác → "listing.invalid_transition".</summary>
     public void Publish()
-        => throw new NotImplementedException("BR-CAT-01: Người 1 implement");
+    {
+        if (Status != ListingStatus.Draft)
+            throw new DomainException("listing.invalid_transition", "Chỉ có thể đăng bán từ bản nháp");
+
+        Status = ListingStatus.Published;
+        Stock = Stock.Resume();
+    }
 
     /// <summary>Chỉ khi Published và đang bán. Khác → "listing.invalid_transition".</summary>
     public void Pause()
-        => throw new NotImplementedException("BR-CAT-01: Người 1 implement");
+    {
+        if (Status != ListingStatus.Published || !Stock.IsActive)
+            throw new DomainException("listing.invalid_transition", "Chỉ có thể tạm ngừng tin đang bán");
+
+        Stock = Stock.Pause();
+    }
 
     /// <summary>Chỉ khi Published và đang tạm ngừng. Khác → "listing.invalid_transition".</summary>
     public void Resume()
-        => throw new NotImplementedException("BR-CAT-01: Người 1 implement");
+    {
+        if (Status != ListingStatus.Published || Stock.IsActive)
+            throw new DomainException("listing.invalid_transition", "Chỉ có thể mở bán lại tin đang tạm ngừng");
+
+        Stock = Stock.Resume();
+    }
 
     /// <summary>Draft/Published → Ended, Stock chuyển sang tạm ngừng (giữ số lượng). Đã Ended → "listing.invalid_transition".</summary>
     public void End()
-        => throw new NotImplementedException("BR-CAT-01: Người 1 implement");
+    {
+        if (Status == ListingStatus.Ended)
+            throw new DomainException("listing.invalid_transition", "Tin đăng đã kết thúc");
+
+        Status = ListingStatus.Ended;
+        Stock = Stock.Pause();
+    }
 
     /// <summary>
     /// Đổi giá = THÊM một dòng ListingPrice, không sửa dòng cũ. Quy tắc:
@@ -87,7 +144,25 @@ public class Listing
     ///   - đã có dòng cùng EffectiveFromUtc → "price.duplicate_time"
     /// </summary>
     public void ChangePrice(decimal newPrice, DateTime effectiveFromUtc, DateTime nowUtc)
-        => throw new NotImplementedException("BR-CAT-03: Người 1 implement");
+    {
+        if (Status == ListingStatus.Ended)
+            throw new DomainException("listing.invalid_transition", "Không thể đổi giá tin đã kết thúc");
+
+        PriceSchedule.EnsureValidPrice(newPrice);
+
+        if (effectiveFromUtc < nowUtc)
+            throw new DomainException("price.backdated", "Không thể đặt thời điểm hiệu lực trong quá khứ");
+
+        if (Prices.Any(p => p.EffectiveFromUtc == effectiveFromUtc))
+            throw new DomainException("price.duplicate_time", "Đã tồn tại mức giá tại thời điểm này");
+
+        Prices.Add(new ListingPrice
+        {
+            ListingId = Id,
+            EffectiveFromUtc = effectiveFromUtc,
+            Price = newPrice,
+        });
+    }
 
     public decimal? CurrentPrice(DateTime nowUtc) => PriceSchedule.CurrentPrice(Prices, nowUtc);
 }

@@ -36,41 +36,58 @@ public readonly record struct StockLevel
 
     /// <summary>Đang bán với số lượng <paramref name="quantity"/>. quantity &lt; 0 → DomainException "stock.negative".</summary>
     public static StockLevel Active(int quantity)
-        => throw new NotImplementedException("BR-CAT-01: Người 1 implement");
+    {
+        if (quantity < 0)
+            throw new DomainException("stock.negative", "Số lượng tồn kho không được âm");
+        return new(quantity);
+    }
 
     /// <summary>Tạm ngừng với số lượng <paramref name="quantity"/>. quantity &lt; 0 → DomainException "stock.negative".</summary>
     public static StockLevel Paused(int quantity)
-        => throw new NotImplementedException("BR-CAT-01: Người 1 implement");
+    {
+        if (quantity < 0)
+            throw new DomainException("stock.negative", "Số lượng tồn kho không được âm");
+        // Lật bit ~quantity để lưu số lượng ở dạng số âm (vd 0 -> -1, 9 -> -10).
+        return new(~quantity);
+    }
 
     /// <summary>true nếu đang kinh doanh (Raw &gt;= 0).</summary>
-    public bool IsActive
-        => throw new NotImplementedException("BR-CAT-01: Người 1 implement");
+    public bool IsActive => Raw >= 0;
 
     /// <summary>Số lượng thực tế, luôn &gt;= 0.</summary>
-    public int Quantity
-        => throw new NotImplementedException("BR-CAT-01: Người 1 implement");
+    public int Quantity => Raw >= 0 ? Raw : ~Raw;
 
     /// <summary>Chuyển sang tạm ngừng, GIỮ NGUYÊN số lượng. Đã tạm ngừng rồi thì không đổi gì.</summary>
-    public StockLevel Pause()
-        => throw new NotImplementedException("BR-CAT-01: Người 1 implement");
+    public StockLevel Pause() => IsActive ? new(~Raw) : this;
 
     /// <summary>Mở bán lại, GIỮ NGUYÊN số lượng. Đang bán rồi thì không đổi gì.</summary>
-    public StockLevel Resume()
-        => throw new NotImplementedException("BR-CAT-01: Người 1 implement");
+    public StockLevel Resume() => IsActive ? this : new(~Raw);
 
     /// <summary>
     /// Cộng thêm <paramref name="n"/> sản phẩm (nhập hàng / hoàn kho khi huỷ đơn), GIỮ NGUYÊN trạng thái bán/ngừng.
     /// BẪY: khi đang tạm ngừng, cộng số lượng nghĩa là Raw phải GIẢM. n &lt;= 0 → DomainException "stock.invalid_amount".
     /// </summary>
     public StockLevel Restock(int n)
-        => throw new NotImplementedException("BR-CAT-01: Người 1 implement");
+    {
+        if (n <= 0)
+            throw new DomainException("stock.invalid_amount", "Số lượng nhập thêm phải lớn hơn 0");
+        return IsActive ? Active(Quantity + n) : Paused(Quantity + n);
+    }
 
     /// <summary>
     /// Trừ <paramref name="n"/> sản phẩm khi bán. Lỗi:
     ///   n &lt;= 0 → "stock.invalid_amount";  đang tạm ngừng → "stock.not_active";  không đủ → "stock.insufficient".
     /// </summary>
     public StockLevel Reserve(int n)
-        => throw new NotImplementedException("BR-CAT-01: Người 1 implement");
+    {
+        if (n <= 0)
+            throw new DomainException("stock.invalid_amount", "Số lượng đặt mua phải lớn hơn 0");
+        if (!IsActive)
+            throw new DomainException("stock.not_active", "Sản phẩm đang tạm ngừng bán");
+        if (n > Quantity)
+            throw new DomainException("stock.insufficient", "Tồn kho không đủ");
+        return new(Raw - n);
+    }
 
     public override string ToString() => $"StockLevel(Raw={Raw})";
 }
