@@ -1,8 +1,564 @@
 @page
+@model Chobay.Web.Pages.Seller.IndexModel
 @{
     ViewData["Title"] = "Kênh người bán";
-    ViewData["Owner"] = "Người 1 (quản lý tin, tồn kho, giá) + Người 3 (đơn cần giao, nhập mã vận đơn)";
-    ViewData["Brs"] = "BR-CAT-01, BR-CAT-03, BR-ORD-03";
-    ViewData["Hint"] = "Tab 'Tin đăng': tạo / đăng / tạm ngừng / mở lại / kết thúc / đổi giá. Tab 'Đơn cần giao': nhập hãng vận chuyển + mã vận đơn.";
+    var showCreateCollapse = Model.Tab == "listings" && (Model.Error is not null || Model.Listings.Count == 0);
 }
-<partial name="_UnderConstruction" />
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+    <div>
+        <h1 class="h3 fw-bold mb-1 d-flex align-items-center gap-2">
+            <i class="bi bi-shop text-primary"></i>
+            <span>Kênh người bán</span>
+        </h1>
+        <p class="small text-muted mb-0">Quản lý sản phẩm đăng bán, xử lý đơn giao hàng và theo dõi doanh thu cửa hàng.</p>
+    </div>
+    <div>
+        @if (Model.Tab == "listings")
+        {
+            <button class="btn btn-primary" type="button" data-bs-toggle="collapse" data-bs-target="#createListingCollapse"
+                    aria-expanded="@(showCreateCollapse ? "true" : "false")" aria-controls="createListingCollapse">
+                <i class="bi bi-plus-lg me-1"></i>Đăng sản phẩm mới
+            </button>
+        }
+        else
+        {
+            <a class="btn btn-outline-primary" asp-page="/Seller/Index" asp-route-Tab="listings">
+                <i class="bi bi-plus-lg me-1"></i>Đăng sản phẩm mới
+            </a>
+        }
+    </div>
+</div>
+
+<!-- 3 thẻ tóm tắt nhanh -->
+<div class="row g-3 mb-4">
+    <div class="col-12 col-sm-4">
+        <div class="card chobay-card shadow-sm h-100">
+            <div class="card-body d-flex align-items-center gap-3">
+                <div class="rounded-3 d-flex align-items-center justify-content-center flex-shrink-0"
+                     style="width: 48px; height: 48px; background: #ecfdf5; color: #059669;">
+                    <i class="bi bi-broadcast fs-4"></i>
+                </div>
+                <div>
+                    <div class="small text-muted">Tin đang bán</div>
+                    <div class="fs-4 fw-bold mb-0">@Model.ActiveListingsCount</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-12 col-sm-4">
+        <div class="card chobay-card shadow-sm h-100">
+            <div class="card-body d-flex align-items-center gap-3">
+                <div class="rounded-3 d-flex align-items-center justify-content-center flex-shrink-0"
+                     style="width: 48px; height: 48px; background: #eff6ff; color: #2563eb;">
+                    <i class="bi bi-box-seam fs-4"></i>
+                </div>
+                <div>
+                    <div class="small text-muted">Tổng tin đăng</div>
+                    <div class="fs-4 fw-bold mb-0">@Model.TotalListingsCount</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-12 col-sm-4">
+        <div class="card chobay-card shadow-sm h-100">
+            <div class="card-body d-flex align-items-center gap-3">
+                <div class="rounded-3 d-flex align-items-center justify-content-center flex-shrink-0"
+                     style="width: 48px; height: 48px; background: #fffbeb; color: #d97706;">
+                    <i class="bi bi-stack fs-4"></i>
+                </div>
+                <div>
+                    <div class="small text-muted">Tổng số lượng tồn</div>
+                    <div class="fs-4 fw-bold mb-0">@Model.TotalStockQuantity</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Nav tabs dạng pill hiện đại -->
+<ul class="nav nav-pills gap-2 bg-white p-2 rounded-4 border shadow-sm mb-4">
+    <li class="nav-item">
+        <a class="nav-link rounded-3 px-3 @(Model.Tab == "listings" ? "active fw-semibold" : "text-secondary")"
+           asp-page="/Seller/Index" asp-route-Tab="listings">
+            <i class="bi bi-tags me-1"></i>Tin đăng của tôi
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link rounded-3 px-3 @(Model.Tab == "orders" ? "active fw-semibold" : "text-secondary")"
+           asp-page="/Seller/Index" asp-route-Tab="orders">
+            <i class="bi bi-truck me-1"></i>Đơn cần giao
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link rounded-3 px-3 @(Model.Tab == "report" ? "active fw-semibold" : "text-secondary")"
+           asp-page="/Seller/Index" asp-route-Tab="report">
+            <i class="bi bi-bar-chart-line me-1"></i>Báo cáo doanh thu
+        </a>
+    </li>
+</ul>
+
+@if (Model.Error is not null)
+{
+    <div class="alert alert-danger d-flex align-items-center gap-2">
+        <i class="bi bi-exclamation-triangle-fill"></i>
+        <span>@Model.Error</span>
+    </div>
+}
+
+@if (Model.Tab == "listings")
+{
+    <div class="collapse @(showCreateCollapse ? "show" : "") mb-4" id="createListingCollapse">
+        <div class="card chobay-card shadow-sm">
+            <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
+                <div class="fw-semibold">
+                    <i class="bi bi-plus-circle text-primary me-2"></i>Đăng sản phẩm mới
+                </div>
+                <span class="small text-muted">Lưu dưới dạng bản nháp để kiểm tra trước khi đăng bán</span>
+            </div>
+            <div class="card-body">
+                <form method="post" asp-page-handler="CreateListing" class="row g-3">
+                    <div class="col-md-5">
+                        <label class="form-label small fw-medium">Tiêu đề sản phẩm</label>
+                        <input asp-for="NewListing.Title" class="form-control form-control-sm" placeholder="VD: Tai nghe Sony WH-1000XM4 chính hãng" required maxlength="120" />
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small fw-medium">Danh mục</label>
+                        <select asp-for="NewListing.CategoryId" class="form-select form-select-sm">
+                            @foreach (var c in Model.Categories)
+                            {
+                                <option value="@c.Id">@c.Name</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small fw-medium">Tình trạng</label>
+                        <select asp-for="NewListing.Condition" class="form-select form-select-sm">
+                            <option value="New">Mới 100%</option>
+                            <option value="Used">Đã qua SD</option>
+                            <option value="Refurbished">Tân trang</option>
+                            <option value="ForParts">Linh kiện / Sửa chữa</option>
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small fw-medium">Số lượng</label>
+                        <input asp-for="NewListing.Quantity" type="number" min="1" class="form-control form-control-sm" required />
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small fw-medium">Giá bán (đ)</label>
+                        <input asp-for="NewListing.Price" type="number" step="0.01" min="0.01" class="form-control form-control-sm" required />
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small fw-medium">Phí vận chuyển (đ)</label>
+                        <input asp-for="NewListing.ShippingFee" type="number" step="0.01" min="0" class="form-control form-control-sm" required />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-medium">Mô tả chi tiết</label>
+                        <input asp-for="NewListing.Description" class="form-control form-control-sm" placeholder="Mô tả tình trạng ngoại hình, phụ kiện đi kèm, bảo hành..." />
+                    </div>
+                    <div class="col-12 d-flex justify-content-end gap-2">
+                        <button type="button" class="btn btn-sm btn-light border" data-bs-toggle="collapse" data-bs-target="#createListingCollapse">Thu gọn</button>
+                        <button type="submit" class="btn btn-sm btn-primary px-3">
+                            <i class="bi bi-file-earmark-plus me-1"></i>Tạo bản nháp
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="card chobay-card shadow-sm overflow-hidden">
+        <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
+            <span class="fw-semibold"><i class="bi bi-list-ul text-primary me-2"></i>Danh sách sản phẩm (@Model.Listings.Count)</span>
+        </div>
+        @if (Model.Listings.Count == 0)
+        {
+            <div class="card-body text-center py-5 text-muted">
+                <i class="bi bi-box2 fs-1 d-block mb-2 opacity-50"></i>
+                <p class="mb-0">Bạn chưa có tin đăng nào. Hãy tạo sản phẩm đầu tiên để bắt đầu bán hàng!</p>
+            </div>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0 small">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Sản phẩm</th>
+                            <th>Trạng thái</th>
+                            <th>Tồn kho</th>
+                            <th class="text-end">Giá bán</th>
+                            <th>Cập nhật / Hẹn giờ giá</th>
+                            <th class="text-end">Vòng đời</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var l in Model.Listings)
+                        {
+                            <tr>
+                                <td>
+                                    <div class="d-flex align-items-center gap-2">
+                                        @if (!string.IsNullOrWhiteSpace(l.ThumbnailUrl))
+                                        {
+                                            <img src="@l.ThumbnailUrl" alt="@l.Title" class="rounded-3 border flex-shrink-0"
+                                                 style="width: 48px; height: 48px; object-fit: cover; background: #f8fafc;" />
+                                        }
+                                        else
+                                        {
+                                            <div class="rounded-3 border bg-light d-flex align-items-center justify-content-center text-muted flex-shrink-0"
+                                                 style="width: 48px; height: 48px;">
+                                                <i class="bi bi-image"></i>
+                                            </div>
+                                        }
+                                        <div>
+                                            <a asp-page="/Listings/Detail" asp-route-id="@l.Id" class="fw-semibold text-decoration-none text-dark d-block">@l.Title</a>
+                                            <div class="text-muted" style="font-size: 0.78rem;">
+                                                @l.CategoryName · @Chobay.Web.Pages.Seller.IndexModel.ConditionLabel(l.Condition) · Ship @l.ShippingFee.ToString("N0") đ
+                                            </div>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td>
+                                    <span class="badge rounded-pill @Chobay.Web.Pages.Seller.IndexModel.ListingStatusBadge(l.Status)">
+                                        @Chobay.Web.Pages.Seller.IndexModel.ListingStatusLabel(l.Status)
+                                    </span>
+                                </td>
+                                <td>
+                                    <div class="fw-medium @(l.IsActive ? "text-success" : "text-warning-emphasis")">
+                                        @(l.IsActive ? "Đang bán" : "Tạm ngừng") · Còn @l.Quantity
+                                    </div>
+                                    <span class="badge bg-light text-secondary border fw-normal mt-1"
+                                          style="font-size: 0.72rem;"
+                                          data-bs-toggle="tooltip"
+                                          title="Giá trị lưu trữ: âm = tạm ngừng">
+                                        Mã kho: @l.RawStock
+                                    </span>
+                                </td>
+                                <td class="text-end">
+                                    <div class="fw-bold text-dark">@((l.CurrentPrice ?? 0m).ToString("N0")) đ</div>
+                                    @if (l.PreviousPrice is not null)
+                                    {
+                                        <div class="text-muted text-decoration-line-through" style="font-size: 0.78rem;">@l.PreviousPrice.Value.ToString("N0") đ</div>
+                                    }
+                                </td>
+                                <td>
+                                    @if (l.Status != "Ended")
+                                    {
+                                        <form method="post" asp-page-handler="ChangePrice" class="d-flex flex-wrap gap-1 align-items-center">
+                                            <input type="hidden" name="id" value="@l.Id" />
+                                            <input type="number" name="price" step="0.01" min="0.01" placeholder="Giá mới"
+                                                   class="form-control form-control-sm" style="width: 105px;" required />
+                                            <input type="datetime-local" name="effectiveFromUtc"
+                                                   class="form-control form-control-sm" style="width: 165px;"
+                                                   data-bs-toggle="tooltip" title="Để trống nếu áp dụng giá mới ngay" />
+                                            <button type="submit" class="btn btn-sm btn-outline-primary">Đổi giá</button>
+                                        </form>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted fst-italic">Đã kết thúc</span>
+                                    }
+                                </td>
+                                <td class="text-end">
+                                    <div class="d-flex flex-wrap justify-content-end gap-1">
+                                        @if (l.Status == "Draft")
+                                        {
+                                            <form method="post" asp-page-handler="Lifecycle">
+                                                <input type="hidden" name="id" value="@l.Id" />
+                                                <input type="hidden" name="actionName" value="publish" />
+                                                <button class="btn btn-sm btn-success" type="submit">
+                                                    <i class="bi bi-check-circle me-1"></i>Đăng bán
+                                                </button>
+                                            </form>
+                                        }
+                                        @if (l.Status == "Published" && l.IsActive)
+                                        {
+                                            <form method="post" asp-page-handler="Lifecycle">
+                                                <input type="hidden" name="id" value="@l.Id" />
+                                                <input type="hidden" name="actionName" value="pause" />
+                                                <button class="btn btn-sm btn-outline-warning" type="submit">
+                                                    <i class="bi bi-pause-circle me-1"></i>Tạm ngừng
+                                                </button>
+                                            </form>
+                                        }
+                                        @if (l.Status == "Published" && !l.IsActive)
+                                        {
+                                            <form method="post" asp-page-handler="Lifecycle">
+                                                <input type="hidden" name="id" value="@l.Id" />
+                                                <input type="hidden" name="actionName" value="resume" />
+                                                <button class="btn btn-sm btn-outline-info" type="submit">
+                                                    <i class="bi bi-play-circle me-1"></i>Mở bán lại
+                                                </button>
+                                            </form>
+                                        }
+                                        @if (l.Status != "Ended")
+                                        {
+                                            <form method="post" asp-page-handler="Lifecycle">
+                                                <input type="hidden" name="id" value="@l.Id" />
+                                                <input type="hidden" name="actionName" value="end" />
+                                                <button class="btn btn-sm btn-outline-danger" type="submit">
+                                                    <i class="bi bi-x-circle me-1"></i>Kết thúc
+                                                </button>
+                                            </form>
+                                        }
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+}
+else if (Model.Tab == "orders")
+{
+    <div class="card chobay-card shadow-sm mb-3">
+        <div class="card-body py-2">
+            <form method="get" class="d-flex flex-wrap gap-2 align-items-center">
+                <input type="hidden" name="Tab" value="orders" />
+                <label class="small fw-medium text-muted mb-0">
+                    <i class="bi bi-funnel me-1"></i>Trạng thái đơn:
+                </label>
+                <select name="OrderStatusFilter" class="form-select form-select-sm" style="width: 220px;" onchange="this.form.submit()">
+                    <option value="">Tất cả đơn hàng</option>
+                    <option value="Paid" selected="@(Model.OrderStatusFilter == "Paid")">Đã thanh toán (Chờ giao)</option>
+                    <option value="Shipped" selected="@(Model.OrderStatusFilter == "Shipped")">Đang vận chuyển</option>
+                    <option value="Delivered" selected="@(Model.OrderStatusFilter == "Delivered")">Đã giao</option>
+                    <option value="Completed" selected="@(Model.OrderStatusFilter == "Completed")">Hoàn tất</option>
+                    <option value="Cancelled" selected="@(Model.OrderStatusFilter == "Cancelled")">Đã huỷ</option>
+                </select>
+            </form>
+        </div>
+    </div>
+
+    <datalist id="carrierSuggestions">
+        <option value="GHN"></option>
+        <option value="GHTK"></option>
+        <option value="Viettel Post"></option>
+    </datalist>
+
+    @if (Model.SellerOrders.Count == 0)
+    {
+        <div class="card chobay-card shadow-sm">
+            <div class="card-body text-center py-5 text-muted">
+                <i class="bi bi-inbox fs-1 d-block mb-2 opacity-50"></i>
+                <p class="mb-0">Không có đơn hàng nào phù hợp với bộ lọc hiện tại.</p>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="d-flex flex-column gap-3">
+            @foreach (var o in Model.SellerOrders)
+            {
+                <div class="card chobay-card shadow-sm">
+                    <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2 py-3">
+                        <div class="d-flex flex-wrap align-items-center gap-2">
+                            <span class="fw-bold">Đơn #@o.Id</span>
+                            <span class="text-muted">·</span>
+                            <span class="small"><i class="bi bi-person me-1 text-muted"></i>@o.BuyerName</span>
+                            <span class="text-muted small ms-1"><i class="bi bi-clock me-1"></i>@o.CreatedAtUtc.ToString("dd/MM/yyyy HH:mm")</span>
+                        </div>
+                        <span class="badge rounded-pill @Chobay.Web.Pages.Seller.IndexModel.OrderStatusBadge(o.Status)">
+                            @Chobay.Web.Pages.Seller.IndexModel.OrderStatusLabel(o.Status)
+                        </span>
+                    </div>
+                    <div class="card-body small">
+                        <ul class="list-unstyled mb-3">
+                            @foreach (var i in o.Items)
+                            {
+                                <li class="d-flex justify-content-between py-1 border-bottom border-light">
+                                    <span>@i.TitleSnapshot <span class="text-muted">× @i.Quantity</span></span>
+                                    <span class="fw-medium">@i.LineTotal.ToString("N0") đ</span>
+                                </li>
+                            }
+                        </ul>
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-1">
+                            <div class="d-flex flex-wrap align-items-center gap-2">
+                                <span>Tổng đơn: <strong class="text-primary fs-6">@o.Total.ToString("N0") đ</strong></span>
+                                @if (!string.IsNullOrEmpty(o.TrackingNumber))
+                                {
+                                    <span class="badge bg-light text-dark border fw-normal">
+                                        <i class="bi bi-truck me-1 text-primary"></i>@o.Carrier: <strong>@o.TrackingNumber</strong>
+                                    </span>
+                                }
+                            </div>
+                            <div class="d-flex flex-wrap align-items-center gap-2">
+                                <a class="btn btn-sm btn-outline-secondary" asp-page="/Orders/Detail" asp-route-id="@o.Id">
+                                    <i class="bi bi-eye me-1"></i>Chi tiết
+                                </a>
+                                @if (o.Status == "Paid")
+                                {
+                                    <form method="post" asp-page-handler="ShipOrder" class="d-flex flex-wrap gap-1 align-items-center">
+                                        <input type="hidden" name="OrderStatusFilter" value="@Model.OrderStatusFilter" />
+                                        <input type="hidden" name="orderId" value="@o.Id" />
+                                        <input type="text" name="carrier" value="GHN" list="carrierSuggestions"
+                                               class="form-control form-control-sm" style="width: 115px;" placeholder="ĐVVC" required />
+                                        <input type="text" name="trackingNumber" class="form-control form-control-sm"
+                                               style="width: 145px;" placeholder="Mã vận đơn" required />
+                                        <button type="submit" class="btn btn-sm btn-primary">
+                                            <i class="bi bi-send me-1"></i>Giao hàng
+                                        </button>
+                                    </form>
+                                    <form method="post" asp-page-handler="CancelOrder" class="d-flex gap-1 align-items-center">
+                                        <input type="hidden" name="OrderStatusFilter" value="@Model.OrderStatusFilter" />
+                                        <input type="hidden" name="orderId" value="@o.Id" />
+                                        <input type="text" name="reason" value="Hết hàng" class="form-control form-control-sm" style="width: 110px;" required />
+                                        <button type="submit" class="btn btn-sm btn-outline-danger">Huỷ đơn</button>
+                                    </form>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+}
+else
+{
+    var totalRevenue = Model.ReportRows.Sum(x => x.Total);
+    var totalSubtotal = Model.ReportRows.Sum(x => x.Subtotal);
+    var totalShipping = Model.ReportRows.Sum(x => x.ShippingFee);
+
+    <div class="card chobay-card shadow-sm mb-4">
+        <div class="card-body">
+            <form method="get" class="row g-2 align-items-end">
+                <input type="hidden" name="Tab" value="report" />
+                <div class="col-sm-auto">
+                    <label class="form-label small fw-medium">Từ ngày</label>
+                    <input type="date" name="From" value="@Model.From?.ToString("yyyy-MM-dd")" class="form-control form-control-sm" />
+                </div>
+                <div class="col-sm-auto">
+                    <label class="form-label small fw-medium">Đến ngày</label>
+                    <input type="date" name="To" value="@Model.To?.ToString("yyyy-MM-dd")" class="form-control form-control-sm" />
+                </div>
+                <div class="col-sm-auto">
+                    <button type="submit" class="btn btn-primary btn-sm">
+                        <i class="bi bi-search me-1"></i>Xem báo cáo
+                    </button>
+                </div>
+                <div class="col-sm-auto ms-sm-auto">
+                    <a class="btn btn-outline-success btn-sm"
+                       asp-page="/Seller/Index"
+                       asp-page-handler="DownloadCsv"
+                       asp-route-from="@Model.From?.ToString("yyyy-MM-dd")"
+                       asp-route-to="@Model.To?.ToString("yyyy-MM-dd")">
+                        <i class="bi bi-download me-1"></i>Xuất báo cáo CSV
+                    </a>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Thẻ tổng doanh thu nổi bật -->
+    <div class="row g-3 mb-4">
+        <div class="col-md-5">
+            <div class="card chobay-card shadow-sm h-100 border-primary-subtle" style="background: linear-gradient(135deg, #f0fdfa 0%, #ffffff 100%);">
+                <div class="card-body d-flex align-items-center gap-3">
+                    <div class="rounded-3 d-flex align-items-center justify-content-center flex-shrink-0"
+                         style="width: 52px; height: 52px; background: #0f766e; color: #ffffff;">
+                        <i class="bi bi-cash-stack fs-4"></i>
+                    </div>
+                    <div>
+                        <div class="small text-muted fw-medium">Tổng doanh thu</div>
+                        <div class="fs-3 fw-bold text-primary mb-0">@totalRevenue.ToString("N0") đ</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-md-4">
+            <div class="card chobay-card shadow-sm h-100">
+                <div class="card-body d-flex align-items-center gap-3">
+                    <div class="rounded-3 d-flex align-items-center justify-content-center flex-shrink-0"
+                         style="width: 48px; height: 48px; background: #eff6ff; color: #2563eb;">
+                        <i class="bi bi-bag-check fs-4"></i>
+                    </div>
+                    <div>
+                        <div class="small text-muted">Tiền hàng (@Model.ReportRows.Count đơn)</div>
+                        <div class="fs-4 fw-bold mb-0">@totalSubtotal.ToString("N0") đ</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="card chobay-card shadow-sm h-100">
+                <div class="card-body d-flex align-items-center gap-3">
+                    <div class="rounded-3 d-flex align-items-center justify-content-center flex-shrink-0"
+                         style="width: 48px; height: 48px; background: #fffbeb; color: #d97706;">
+                        <i class="bi bi-truck fs-4"></i>
+                    </div>
+                    <div>
+                        <div class="small text-muted">Tổng phí vận chuyển</div>
+                        <div class="fs-4 fw-bold mb-0">@totalShipping.ToString("N0") đ</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card chobay-card shadow-sm overflow-hidden">
+        <div class="table-responsive">
+            <table class="table table-hover table-sm align-middle mb-0 small">
+                <thead class="table-light">
+                    <tr>
+                        <th>Mã đơn</th>
+                        <th>Ngày tạo</th>
+                        <th>Trạng thái</th>
+                        <th class="text-center">SL sản phẩm</th>
+                        <th class="text-end">Tiền hàng</th>
+                        <th class="text-end">Phí vận chuyển</th>
+                        <th class="text-end">Tổng cộng</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (Model.ReportRows.Count == 0)
+                    {
+                        <tr>
+                            <td colspan="7" class="text-center text-muted py-4">Chưa có dữ liệu doanh thu trong khoảng thời gian đã chọn.</td>
+                        </tr>
+                    }
+                    else
+                    {
+                        @foreach (var r in Model.ReportRows)
+                        {
+                            <tr>
+                                <td><a asp-page="/Orders/Detail" asp-route-id="@r.OrderId" class="fw-semibold text-decoration-none">#@r.OrderId</a></td>
+                                <td>@r.CreatedAtUtc.ToString("dd/MM/yyyy HH:mm")</td>
+                                <td>
+                                    <span class="badge rounded-pill @Chobay.Web.Pages.Seller.IndexModel.OrderStatusBadge(r.Status)">
+                                        @Chobay.Web.Pages.Seller.IndexModel.OrderStatusLabel(r.Status)
+                                    </span>
+                                </td>
+                                <td class="text-center">@r.ItemCount</td>
+                                <td class="text-end">@r.Subtotal.ToString("N0") đ</td>
+                                <td class="text-end">@r.ShippingFee.ToString("N0") đ</td>
+                                <td class="text-end fw-semibold">@r.Total.ToString("N0") đ</td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+                @if (Model.ReportRows.Count > 0)
+                {
+                    <tfoot class="table-light fw-bold">
+                        <tr>
+                            <td colspan="4" class="text-end">Tổng cộng (@Model.ReportRows.Count đơn):</td>
+                            <td class="text-end">@totalSubtotal.ToString("N0") đ</td>
+                            <td class="text-end">@totalShipping.ToString("N0") đ</td>
+                            <td class="text-end text-primary">@totalRevenue.ToString("N0") đ</td>
+                        </tr>
+                    </tfoot>
+                }
+            </table>
+        </div>
+    </div>
+}
+
+@section Scripts {
+    <script>
+        if (window.bootstrap && window.bootstrap.Tooltip) {
+            document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(el => new bootstrap.Tooltip(el));
+        }
+    </script>
+}

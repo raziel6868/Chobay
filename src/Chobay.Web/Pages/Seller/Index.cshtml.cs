@@ -1,0 +1,238 @@
+using System.ComponentModel.DataAnnotations;
+using Chobay.Web.Services;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.RazorPages;
+
+namespace Chobay.Web.Pages.Seller;
+
+public class IndexModel(ChobayApiClient api) : PageModel
+{
+    [BindProperty(SupportsGet = true)] public string Tab { get; set; } = "listings";
+    [BindProperty(SupportsGet = true)] public string? OrderStatusFilter { get; set; }
+    [BindProperty(SupportsGet = true)] public DateTime? From { get; set; }
+    [BindProperty(SupportsGet = true)] public DateTime? To { get; set; }
+
+    public List<CategoryDto> Categories { get; set; } = [];
+    public List<SellerListingDto> Listings { get; set; } = [];
+    public List<OrderSummaryDto> SellerOrders { get; set; } = [];
+    public List<SalesReportRowDto> ReportRows { get; set; } = [];
+    public string? Error { get; set; }
+
+    public int ActiveListingsCount => Listings.Count(l => l.Status == "Published" && l.IsActive);
+    public int TotalListingsCount => Listings.Count;
+    public int TotalStockQuantity => Listings.Where(l => l.Status != "Ended").Sum(l => l.Quantity);
+
+    [BindProperty] public CreateListingInput NewListing { get; set; } = new();
+
+    public class CreateListingInput
+    {
+        public int CategoryId { get; set; }
+        [Required] public string Title { get; set; } = "";
+        public string? Description { get; set; }
+        public string Condition { get; set; } = "Used";
+        public decimal Price { get; set; } = 100_000m;
+        public int Quantity { get; set; } = 1;
+        public decimal ShippingFee { get; set; } = 20_000m;
+    }
+
+    public async Task OnGetAsync() => await LoadAsync();
+
+    public async Task<IActionResult> OnPostCreateListingAsync()
+    {
+        Tab = "listings";
+        var res = await api.CreateListingAsync(
+            NewListing.CategoryId,
+            NewListing.Title,
+            NewListing.Description,
+            NewListing.Condition,
+            NewListing.Price,
+            NewListing.Quantity,
+            NewListing.ShippingFee);
+
+        if (!res.Ok)
+        {
+            Error = res.Error;
+            await LoadAsync();
+            return Page();
+        }
+
+        TempData["Flash"] = $"Đã tạo bản nháp sản phẩm #{res.Data?.Id}. Bạn có thể bấm \"Đăng bán\" khi sẵn sàng.";
+        return RedirectToPage(new { Tab = "listings" });
+    }
+
+    public async Task<IActionResult> OnPostLifecycleAsync(int id, string actionName)
+    {
+        Tab = "listings";
+        var res = actionName switch
+        {
+            "publish" => await api.PublishListingAsync(id),
+            "pause"   => await api.PauseListingAsync(id),
+            "resume"  => await api.ResumeListingAsync(id),
+            "end"     => await api.EndListingAsync(id),
+            _         => throw new ArgumentOutOfRangeException(nameof(actionName)),
+        };
+
+        if (!res.Ok)
+        {
+            Error = res.Error;
+            await LoadAsync();
+            return Page();
+        }
+
+        var actionLabel = actionName switch
+        {
+            "publish" => "đăng bán",
+            "pause"   => "tạm ngừng bán",
+            "resume"  => "mở bán lại",
+            "end"     => "kết thúc",
+            _         => actionName,
+        };
+        TempData["Flash"] = $"Đã {actionLabel} tin đăng #{id}.";
+        return RedirectToPage(new { Tab = "listings" });
+    }
+
+    public async Task<IActionResult> OnPostChangePriceAsync(int id, decimal price, DateTime? effectiveFromUtc)
+    {
+        Tab = "listings";
+        var when = effectiveFromUtc is null
+            ? DateTime.UtcNow.AddSeconds(1)
+            : DateTime.SpecifyKind(effectiveFromUtc.Value, DateTimeKind.Utc);
+
+        var res = await api.ChangeListingPriceAsync(id, price, when);
+        if (!res.Ok)
+        {
+            Error = res.Error;
+            await LoadAsync();
+            return Page();
+        }
+
+        TempData["Flash"] = effectiveFromUtc is null
+            ? $"Đã cập nhật giá mới {price:N0} đ cho tin #{id}."
+            : $"Đã hẹn giờ cập nhật giá {price:N0} đ cho tin #{id}.";
+        return RedirectToPage(new { Tab = "listings" });
+    }
+
+    public async Task<IActionResult> OnPostShipOrderAsync(int orderId, string carrier, string trackingNumber)
+    {
+        Tab = "orders";
+        var res = await api.ShipOrderAsync(orderId, carrier, trackingNumber);
+        if (!res.Ok)
+        {
+            Error = res.Error;
+            await LoadAsync();
+            return Page();
+        }
+
+        TempData["Flash"] = $"Đã cập nhật vận đơn cho đơn #{orderId}.";
+        return RedirectToPage(new { Tab = "orders", OrderStatusFilter });
+    }
+
+    public async Task<IActionResult> OnPostCancelOrderAsync(int orderId, string reason)
+    {
+        Tab = "orders";
+        var res = await api.CancelOrderAsync(orderId, reason);
+        if (!res.Ok)
+        {
+            Error = res.Error;
+            await LoadAsync();
+            return Page();
+        }
+
+        TempData["Flash"] = $"Đã huỷ đơn #{orderId} và hoàn lại tồn kho.";
+        return RedirectToPage(new { Tab = "orders", OrderStatusFilter });
+    }
+
+    public async Task<IActionResult> OnGetDownloadCsvAsync(DateTime? from, DateTime? to)
+    {
+        var res = await api.GetSalesReportCsvAsync(from, to);
+        if (!res.Ok || res.Data is null)
+        {
+            TempData["Flash"] = $"Không tải được báo cáo CSV: {res.Error}";
+            return RedirectToPage(new { Tab = "report", From = from, To = to });
+        }
+
+        return File(res.Data, "text/csv; charset=utf-8", "sales-report.csv");
+    }
+
+    private async Task LoadAsync()
+    {
+        var catRes = await api.GetCategoriesAsync();
+        if (catRes.Ok && catRes.Data is not null)
+        {
+            Categories = catRes.Data;
+            if (NewListing.CategoryId == 0 && Categories.Count > 0)
+                NewListing.CategoryId = Categories[0].Id;
+        }
+
+        // Luôn tải danh sách tin đăng để hiển thị chính xác 3 thẻ tóm tắt trên đầu trang ở mọi tab.
+        var listRes = await api.GetSellerListingsAsync();
+        if (listRes.Ok && listRes.Data is not null)
+            Listings = listRes.Data;
+
+        if (Tab == "orders")
+        {
+            var ordRes = await api.GetSellerOrdersAsync(OrderStatusFilter);
+            if (ordRes.Ok && ordRes.Data is not null) SellerOrders = ordRes.Data;
+            else Error ??= ordRes.Error;
+        }
+        else if (Tab == "report")
+        {
+            var repRes = await api.GetSalesReportAsync(From, To);
+            if (repRes.Ok && repRes.Data is not null) ReportRows = repRes.Data;
+            else Error ??= repRes.Error;
+        }
+        else
+        {
+            Tab = "listings";
+            if (!listRes.Ok)
+                Error ??= listRes.Error;
+        }
+    }
+
+    public static string ConditionLabel(string condition) => condition switch
+    {
+        "New"         => "Mới 100%",
+        "Used"        => "Đã qua SD",
+        "Refurbished" => "Tân trang",
+        "ForParts"    => "Linh kiện / Sửa chữa",
+        _             => condition,
+    };
+
+    public static string ListingStatusLabel(string status) => status switch
+    {
+        "Published" => "Đang đăng",
+        "Draft"     => "Bản nháp",
+        "Ended"     => "Đã kết thúc",
+        _           => status,
+    };
+
+    public static string ListingStatusBadge(string status) => status switch
+    {
+        "Published" => "bg-success-subtle text-success border border-success-subtle",
+        "Draft"     => "bg-warning-subtle text-warning-emphasis border border-warning-subtle",
+        "Ended"     => "bg-secondary-subtle text-secondary border border-secondary-subtle",
+        _           => "bg-light text-dark border",
+    };
+
+    public static string OrderStatusLabel(string status) => status switch
+    {
+        "PendingPayment" => "Chờ thanh toán",
+        "Paid"           => "Đã thanh toán",
+        "Shipped"        => "Đang vận chuyển",
+        "Delivered"      => "Đã giao",
+        "Completed"      => "Hoàn tất",
+        "Cancelled"      => "Đã huỷ",
+        _                => status,
+    };
+
+    public static string OrderStatusBadge(string status) => status switch
+    {
+        "PendingPayment" => "bg-warning-subtle text-warning-emphasis border border-warning-subtle",
+        "Paid"           => "bg-info-subtle text-info-emphasis border border-info-subtle",
+        "Shipped"        => "bg-primary-subtle text-primary border border-primary-subtle",
+        "Delivered"      => "bg-success-subtle text-success border border-success-subtle",
+        "Completed"      => "bg-dark text-white",
+        "Cancelled"      => "bg-secondary-subtle text-secondary border border-secondary-subtle",
+        _                => "bg-light text-dark border",
+    };
+}
