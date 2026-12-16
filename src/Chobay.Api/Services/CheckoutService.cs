@@ -37,6 +37,8 @@ public class CheckoutService(
             cartItems = cartItems.Where(c => selectedIds.Contains(c.ListingId)).ToList();
             if (cartItems.Count == 0)
                 throw new DomainException("cart.empty", "Không tìm thấy sản phẩm đã chọn trong giỏ hàng");
+            if (cartItems.Count != selectedIds.Count)
+                throw new DomainException("cart.items_changed", "Một số sản phẩm bạn chọn không còn trong giỏ hàng. Vui lòng kiểm tra lại.");
         }
 
         var listingList = await listings.GetByIdsWithDetailsAsync(cartItems.Select(c => c.ListingId));

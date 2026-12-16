@@ -14,11 +14,31 @@ public class IndexModel(ChobayApiClient api) : PageModel
     [BindProperty(SupportsGet = true)] public DateTime? From { get; set; }
     [BindProperty(SupportsGet = true)] public DateTime? To { get; set; }
 
+    public static readonly (string? Code, string Label)[] OrderStatusTabs =
+    [
+        (null, "Tất cả"),
+        ("PendingPayment", "Chờ thanh toán"),
+        ("Paid", "Chờ giao hàng"),
+        ("Shipped", "Đang vận chuyển"),
+        ("Delivered", "Đã giao hàng"),
+        ("Completed", "Hoàn thành"),
+        ("Cancelled", "Đã huỷ"),
+    ];
+
     public List<CategoryDto> Categories { get; set; } = [];
     public List<SellerListingDto> Listings { get; set; } = [];
+    public List<OrderSummaryDto> AllSellerOrders { get; set; } = [];
     public List<OrderSummaryDto> SellerOrders { get; set; } = [];
     public List<SalesReportRowDto> ReportRows { get; set; } = [];
     public string? Error { get; set; }
+
+    public string? NormalizedOrderStatus =>
+        OrderStatusTabs.Any(t => t.Code is not null && string.Equals(t.Code, OrderStatusFilter, StringComparison.OrdinalIgnoreCase))
+            ? OrderStatusTabs.First(t => t.Code is not null && string.Equals(t.Code, OrderStatusFilter, StringComparison.OrdinalIgnoreCase)).Code
+            : null;
+
+    public int CountOrdersByStatus(string? code) =>
+        code is null ? AllSellerOrders.Count : AllSellerOrders.Count(o => o.Status == code);
 
     public bool IsSellerVerified => User.FindFirstValue(WebClaims.SellerVerified) == "true";
 
@@ -235,7 +255,10 @@ public class IndexModel(ChobayApiClient api) : PageModel
         }
 
         TempData["Flash"] = $"Đã cập nhật vận đơn cho đơn #{orderId}.";
-        return RedirectToPage(new { Tab = "orders", OrderStatusFilter });
+        var nextFilter = string.Equals(NormalizedOrderStatus, "Paid", StringComparison.OrdinalIgnoreCase)
+            ? "Shipped"
+            : NormalizedOrderStatus;
+        return RedirectToPage(new { Tab = "orders", OrderStatusFilter = nextFilter });
     }
 
     public async Task<IActionResult> OnPostCancelOrderAsync(int orderId, string reason)
@@ -257,7 +280,10 @@ public class IndexModel(ChobayApiClient api) : PageModel
         }
 
         TempData["Flash"] = $"Đã huỷ đơn #{orderId} và hoàn lại tồn kho.";
-        return RedirectToPage(new { Tab = "orders", OrderStatusFilter });
+        var nextFilter = string.Equals(NormalizedOrderStatus, "Paid", StringComparison.OrdinalIgnoreCase)
+            ? "Cancelled"
+            : NormalizedOrderStatus;
+        return RedirectToPage(new { Tab = "orders", OrderStatusFilter = nextFilter });
     }
 
     public async Task<IActionResult> OnGetDownloadCsvAsync(DateTime? from, DateTime? to)
@@ -289,8 +315,14 @@ public class IndexModel(ChobayApiClient api) : PageModel
 
         if (Tab == "orders")
         {
-            var ordRes = await api.GetSellerOrdersAsync(OrderStatusFilter);
-            if (ordRes.Ok && ordRes.Data is not null) SellerOrders = ordRes.Data;
+            var ordRes = await api.GetSellerOrdersAsync(null);
+            if (ordRes.Ok && ordRes.Data is not null)
+            {
+                AllSellerOrders = ordRes.Data;
+                SellerOrders = NormalizedOrderStatus is null
+                    ? AllSellerOrders
+                    : AllSellerOrders.Where(o => o.Status == NormalizedOrderStatus).ToList();
+            }
             else Error ??= ordRes.Error;
         }
         else if (Tab == "report")
@@ -343,10 +375,10 @@ public class IndexModel(ChobayApiClient api) : PageModel
     public static string OrderStatusLabel(string status) => status switch
     {
         "PendingPayment" => "Chờ thanh toán",
-        "Paid"           => "Đã thanh toán",
+        "Paid"           => "Chờ giao hàng",
         "Shipped"        => "Đang vận chuyển",
-        "Delivered"      => "Đã giao",
-        "Completed"      => "Hoàn tất",
+        "Delivered"      => "Đã giao hàng",
+        "Completed"      => "Hoàn thành",
         "Cancelled"      => "Đã huỷ",
         _                => status,
     };

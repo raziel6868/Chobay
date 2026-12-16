@@ -16,7 +16,7 @@ public class IndexModel(ChobayApiClient api) : PageModel
     [BindProperty] public NewAddressInput NewAddress { get; set; } = new();
 
     public CartLineDto? BuyNowLine { get; private set; }
-    public string? BuyNowSellerName { get; private set; }
+    public HashSet<int> InitialSelectedListingIds { get; private set; } = [];
 
     public class NewAddressInput
     {
@@ -77,8 +77,16 @@ public class IndexModel(ChobayApiClient api) : PageModel
         return RedirectToPage(new { buyNow = BuyNow });
     }
 
-    public async Task<IActionResult> OnPostCheckoutBuyNowAsync(int listingId, decimal? expectedTotal)
+    public async Task<IActionResult> OnPostCheckoutAsync(List<int> selectedListingIds, decimal? expectedTotal)
     {
+        var distinctIds = selectedListingIds?.Distinct().Where(id => id > 0).ToList() ?? [];
+        if (distinctIds.Count == 0)
+        {
+            Error = "Vui lòng chọn ít nhất 1 sản phẩm trong giỏ để đặt hàng.";
+            await LoadAsync();
+            return Page();
+        }
+
         if (SelectedAddressId <= 0)
         {
             Error = "Vui lòng chọn địa chỉ giao hàng.";
@@ -86,28 +94,7 @@ public class IndexModel(ChobayApiClient api) : PageModel
             return Page();
         }
 
-        var res = await api.CheckoutAsync(SelectedAddressId, [listingId], expectedTotal);
-        if (!res.Ok)
-        {
-            Error = res.Error;
-            await LoadAsync();
-            return Page();
-        }
-
-        TempData["Flash"] = "Đặt hàng thành công đơn mua ngay! Vui lòng mở chi tiết đơn để quét mã VietQR chuyển khoản trong vòng 15 phút.";
-        return RedirectToPage("/Orders/Index");
-    }
-
-    public async Task<IActionResult> OnPostCheckoutAsync(decimal? expectedTotal)
-    {
-        if (SelectedAddressId <= 0)
-        {
-            Error = "Vui lòng chọn địa chỉ giao hàng.";
-            await LoadAsync();
-            return Page();
-        }
-
-        var res = await api.CheckoutAsync(SelectedAddressId, null, expectedTotal);
+        var res = await api.CheckoutAsync(SelectedAddressId, distinctIds, expectedTotal);
         if (!res.Ok)
         {
             Error = res.Error;
@@ -116,8 +103,8 @@ public class IndexModel(ChobayApiClient api) : PageModel
         }
 
         var created = res.Data ?? [];
-        TempData["Flash"] = $"Đặt hàng thành công {created.Count} đơn hàng! Vui lòng mở chi tiết đơn để quét mã VietQR chuyển khoản trong vòng 15 phút.";
-        return RedirectToPage("/Orders/Index");
+        TempData["Flash"] = $"Đặt hàng thành công {created.Count} đơn hàng! Các sản phẩm chưa chọn vẫn được giữ nguyên trong giỏ hàng. Vui lòng mở chi tiết đơn để quét mã VietQR chuyển khoản trong vòng 15 phút.";
+        return RedirectToPage("/Orders/Index", new { Status = "PendingPayment" });
     }
 
     private async Task LoadAsync()
@@ -128,19 +115,25 @@ public class IndexModel(ChobayApiClient api) : PageModel
         else if (!cartRes.Ok)
             Error ??= cartRes.Error;
 
-        var totalDistinctLines = Cart.Groups.Sum(g => g.Items.Count);
-        if (BuyNow.HasValue && totalDistinctLines > 1)
+        var validLines = Cart.Groups
+            .SelectMany(g => g.Items)
+            .Where(i => i.IsPurchasable && i.Quantity <= i.AvailableStock)
+            .ToList();
+
+        if (BuyNow.HasValue)
         {
-            foreach (var g in Cart.Groups)
-            {
-                var found = g.Items.FirstOrDefault(i => i.ListingId == BuyNow.Value);
-                if (found is not null)
-                {
-                    BuyNowLine = found;
-                    BuyNowSellerName = g.SellerName;
-                    break;
-                }
-            }
+            BuyNowLine = Cart.Groups
+                .SelectMany(g => g.Items)
+                .FirstOrDefault(i => i.ListingId == BuyNow.Value);
+        }
+
+        if (BuyNowLine is { IsPurchasable: true } bn && bn.Quantity <= bn.AvailableStock)
+        {
+            InitialSelectedListingIds = [bn.ListingId];
+        }
+        else
+        {
+            InitialSelectedListingIds = validLines.Select(i => i.ListingId).ToHashSet();
         }
 
         var addrRes = await api.GetAddressesAsync();

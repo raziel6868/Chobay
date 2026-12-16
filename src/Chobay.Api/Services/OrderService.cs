@@ -320,7 +320,8 @@ public class OrderService(
             o.CompletedAtUtc,
             o.CancelledAtUtc,
             o.Items.Select(i => new OrderItemDto(i.ListingId, i.TitleSnapshot, i.UnitPrice, i.Quantity, i.LineTotal)).ToList(),
-            HasLeftFeedback: feedbackOrderIds?.Contains(o.Id) ?? false
+            HasLeftFeedback: feedbackOrderIds?.Contains(o.Id) ?? false,
+            CancelReason: o.CancelReason
         )).ToList();
     }
 }

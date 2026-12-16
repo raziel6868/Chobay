@@ -121,7 +121,8 @@ public record OrderSummaryDto(
     DateTime? CompletedAtUtc,
     DateTime? CancelledAtUtc,
     List<OrderItemDto> Items,
-    bool HasLeftFeedback = false);
+    bool HasLeftFeedback = false,
+    string? CancelReason = null);
 
 public record FeedbackDto(
     int Id,

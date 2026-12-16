@@ -439,24 +439,27 @@
 }
 else if (Model.Tab == "orders")
 {
-    <div class="card chobay-card shadow-sm mb-3">
-        <div class="card-body py-2">
-            <form method="get" class="d-flex flex-wrap gap-2 align-items-center">
-                <input type="hidden" name="Tab" value="orders" />
-                <label class="small fw-medium text-muted mb-0">
-                    <i class="bi bi-funnel me-1"></i>Trạng thái đơn:
-                </label>
-                <select name="OrderStatusFilter" class="form-select form-select-sm" style="width: 220px;" onchange="this.form.submit()">
-                    <option value="">Tất cả đơn hàng</option>
-                    <option value="PendingPayment" selected="@(Model.OrderStatusFilter == "PendingPayment")">Chờ thanh toán</option>
-                    <option value="Paid" selected="@(Model.OrderStatusFilter == "Paid")">Đã thanh toán (Chờ giao)</option>
-                    <option value="Shipped" selected="@(Model.OrderStatusFilter == "Shipped")">Đang vận chuyển</option>
-                    <option value="Delivered" selected="@(Model.OrderStatusFilter == "Delivered")">Đã giao</option>
-                    <option value="Completed" selected="@(Model.OrderStatusFilter == "Completed")">Hoàn tất</option>
-                    <option value="Cancelled" selected="@(Model.OrderStatusFilter == "Cancelled")">Đã huỷ</option>
-                </select>
-            </form>
-        </div>
+    var activeStatus = Model.NormalizedOrderStatus;
+    <div class="chobay-panel p-2 mb-3 overflow-auto">
+        <ul class="nav nav-pills flex-nowrap gap-1 small" role="tablist">
+            @foreach (var tab in Chobay.Web.Pages.Seller.IndexModel.OrderStatusTabs)
+            {
+                var isActive = tab.Code == activeStatus;
+                var count = Model.CountOrdersByStatus(tab.Code);
+                var badgeClass = isActive
+                    ? "bg-white text-primary"
+                    : (tab.Code == "Paid" && count > 0 ? "bg-info text-dark" : "bg-light text-dark border");
+                <li class="nav-item flex-shrink-0">
+                    <a class="nav-link d-inline-flex align-items-center gap-2 px-3 py-2 text-nowrap @(isActive ? "active" : "")"
+                       asp-page="/Seller/Index"
+                       asp-route-Tab="orders"
+                       asp-route-OrderStatusFilter="@tab.Code">
+                        <span>@tab.Label</span>
+                        <span class="badge rounded-pill @badgeClass">@count</span>
+                    </a>
+                </li>
+            }
+        </ul>
     </div>
 
     <datalist id="carrierSuggestions">
@@ -470,7 +473,15 @@ else if (Model.Tab == "orders")
         <div class="card chobay-card shadow-sm">
             <div class="card-body text-center py-5 text-muted">
                 <i class="bi bi-inbox fs-1 d-block mb-2 opacity-50"></i>
-                <p class="mb-0">Không có đơn hàng nào phù hợp với bộ lọc hiện tại.</p>
+                <p class="mb-3">
+                    Không có đơn hàng nào ở trạng thái "@(activeStatus is null ? "Tất cả" : Chobay.Web.Pages.Seller.IndexModel.OrderStatusLabel(activeStatus))".
+                </p>
+                @if (activeStatus is not null && Model.AllSellerOrders.Count > 0)
+                {
+                    <a class="btn btn-outline-primary btn-sm" asp-page="/Seller/Index" asp-route-Tab="orders">
+                        Xem tất cả đơn hàng (@Model.AllSellerOrders.Count)
+                    </a>
+                }
             </div>
         </div>
     }
@@ -508,6 +519,12 @@ else if (Model.Tab == "orders")
                                 {
                                     <span class="badge bg-light text-dark border fw-normal">
                                         <i class="bi bi-truck me-1 text-primary"></i>@o.Carrier: <strong>@o.TrackingNumber</strong>
+                                    </span>
+                                }
+                                @if (o.Status == "Cancelled" && !string.IsNullOrWhiteSpace(o.CancelReason))
+                                {
+                                    <span class="badge bg-danger-subtle text-danger border border-danger-subtle fw-normal">
+                                        Lý do huỷ: @o.CancelReason
                                     </span>
                                 }
                             </div>

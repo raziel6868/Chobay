@@ -284,18 +284,44 @@
 
 @if (Model.HasViewAllOrders)
 {
-    var pendingOrdersCount = Model.Orders.Count(o => o.Status == "PendingPayment");
-    <div class="card chobay-card shadow-sm overflow-hidden">
+    var pendingOrdersCount = Model.CountOrdersByStatus("PendingPayment");
+    var activeOrderStatus = Model.NormalizedOrderStatus;
+    var filteredOrders = Model.FilteredOrders;
+    <div id="admin-orders" class="card chobay-card shadow-sm overflow-hidden">
         <div class="card-header bg-white border-bottom py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
             <span class="fw-semibold">
                 <i class="bi bi-receipt text-primary me-2"></i>Toàn bộ đơn hàng (@Model.Orders.Count)
             </span>
             @if (Model.HasConfirmTransfer && pendingOrdersCount > 0)
             {
-                <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">
+                <a class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle text-decoration-none"
+                   asp-page="/Admin/Index"
+                   asp-route-OrderStatus="PendingPayment"
+                   asp-fragment="admin-orders">
                     <i class="bi bi-qr-code-scan me-1"></i>Có @pendingOrdersCount đơn hàng đang chờ đối soát chuyển khoản VietQR
-                </span>
+                </a>
             }
+        </div>
+        <div class="px-3 py-2 bg-light border-bottom overflow-auto">
+            <ul class="nav nav-pills flex-nowrap gap-1 small" role="tablist">
+                @foreach (var tab in Chobay.Web.Pages.Admin.IndexModel.OrderStatusTabs)
+                {
+                    var isActive = tab.Code == activeOrderStatus;
+                    var count = Model.CountOrdersByStatus(tab.Code);
+                    var badgeClass = isActive
+                        ? "bg-white text-primary"
+                        : (tab.Code == "PendingPayment" && count > 0 ? "bg-warning text-dark" : "bg-white text-dark border");
+                    <li class="nav-item flex-shrink-0">
+                        <a class="nav-link d-inline-flex align-items-center gap-2 px-3 py-1 text-nowrap @(isActive ? "active" : "")"
+                           asp-page="/Admin/Index"
+                           asp-route-OrderStatus="@tab.Code"
+                           asp-fragment="admin-orders">
+                            <span>@tab.Label</span>
+                            <span class="badge rounded-pill @badgeClass">@count</span>
+                        </a>
+                    </li>
+                }
+            </ul>
         </div>
         <div class="table-responsive">
             <table class="table table-hover table-sm align-middle mb-0 small">
@@ -311,34 +337,49 @@
                     </tr>
                 </thead>
                 <tbody>
-                    @foreach (var o in Model.Orders)
+                    @if (filteredOrders.Count == 0)
                     {
                         <tr>
-                            <td class="fw-semibold">#@o.Id</td>
-                            <td>@o.BuyerName</td>
-                            <td>@o.SellerName</td>
-                            <td>
-                                <span class="badge rounded-pill @Chobay.Web.Pages.Admin.IndexModel.OrderStatusBadge(o.Status)">
-                                    @Chobay.Web.Pages.Admin.IndexModel.OrderStatusLabel(o.Status)
-                                </span>
-                            </td>
-                            <td class="text-end fw-semibold">@o.Total.ToString("N0") đ</td>
-                            <td>@VietnamTime.Format(o.CreatedAtUtc)</td>
-                            <td class="text-end">
-                                @if (Model.HasConfirmTransfer && o.Status == "PendingPayment")
-                                {
-                                    <a class="btn btn-sm btn-primary" asp-page="/Orders/Detail" asp-route-id="@o.Id">
-                                        <i class="bi bi-qr-code-scan me-1"></i>Đối soát VietQR
-                                    </a>
-                                }
-                                else
-                                {
-                                    <a class="btn btn-sm btn-outline-secondary" asp-page="/Orders/Detail" asp-route-id="@o.Id">
-                                        <i class="bi bi-eye me-1"></i>Xem
-                                    </a>
-                                }
+                            <td colspan="7" class="text-center text-muted py-4">
+                                Không có đơn hàng nào ở trạng thái "@(activeOrderStatus is null ? "Tất cả" : Chobay.Web.Pages.Admin.IndexModel.OrderStatusLabel(activeOrderStatus))".
                             </td>
                         </tr>
+                    }
+                    else
+                    {
+                        @foreach (var o in filteredOrders)
+                        {
+                            <tr>
+                                <td class="fw-semibold">#@o.Id</td>
+                                <td>@o.BuyerName</td>
+                                <td>@o.SellerName</td>
+                                <td>
+                                    <span class="badge rounded-pill @Chobay.Web.Pages.Admin.IndexModel.OrderStatusBadge(o.Status)">
+                                        @Chobay.Web.Pages.Admin.IndexModel.OrderStatusLabel(o.Status)
+                                    </span>
+                                    @if (o.Status == "Cancelled" && !string.IsNullOrWhiteSpace(o.CancelReason))
+                                    {
+                                        <div class="text-muted mt-1" style="font-size: 0.72rem;">@o.CancelReason</div>
+                                    }
+                                </td>
+                                <td class="text-end fw-semibold">@o.Total.ToString("N0") đ</td>
+                                <td>@VietnamTime.Format(o.CreatedAtUtc)</td>
+                                <td class="text-end">
+                                    @if (Model.HasConfirmTransfer && o.Status == "PendingPayment")
+                                    {
+                                        <a class="btn btn-sm btn-primary" asp-page="/Orders/Detail" asp-route-id="@o.Id">
+                                            <i class="bi bi-qr-code-scan me-1"></i>Đối soát VietQR
+                                        </a>
+                                    }
+                                    else
+                                    {
+                                        <a class="btn btn-sm btn-outline-secondary" asp-page="/Orders/Detail" asp-route-id="@o.Id">
+                                            <i class="bi bi-eye me-1"></i>Xem
+                                        </a>
+                                    }
+                                </td>
+                            </tr>
+                        }
                     }
                 </tbody>
             </table>

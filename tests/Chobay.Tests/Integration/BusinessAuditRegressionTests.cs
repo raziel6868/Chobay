@@ -736,4 +736,106 @@ public class BusinessAuditRegressionTests(ApiFactory api)
             Assert.Equal("listing.invalid_transition", await HttpAssert.ProblemCode(endedRes));
         }
     }
+
+    [Fact]
+    public async Task Audit_partial_cart_checkout_recalculates_combined_shipping_for_selected_subset_and_preserves_unselected_items()
+    {
+        var catId = await api.Db(db => db.Categories.Select(c => c.Id).FirstAsync());
+        var sellerA = await api.LoginAs("techcorner.vn@gmail.com");
+        var sellerB = await api.LoginAs("docuhanoi.shop@gmail.com");
+
+        async Task<int> CreateAndPublish(HttpClient client, string title, decimal price, decimal ship)
+        {
+            var res = await client.PostAsJsonAsync("/api/listings", new
+            {
+                categoryId = catId,
+                title,
+                description = "Mô tả test",
+                condition = "New",
+                price,
+                quantity = 5,
+                shippingFee = ship,
+            });
+            Assert.Equal(HttpStatusCode.Created, res.StatusCode);
+            var id = (await HttpAssert.Json(res)).GetProperty("id").GetInt32();
+            Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsync($"/api/listings/{id}/publish", null)).StatusCode);
+            return id;
+        }
+
+        var itemAHighShipId = await CreateAndPublish(sellerA, "Audit Ship Cao Seller A", 100_000m, 30_000m);
+        var itemALowShipId  = await CreateAndPublish(sellerA, "Audit Ship Thấp Seller A", 80_000m, 15_000m);
+        var itemBOtherId    = await CreateAndPublish(sellerB, "Audit Món Seller B", 50_000m, 25_000m);
+
+        const string buyerEmail = "audit.partial.cart@gmail.com";
+        Assert.Equal(HttpStatusCode.Created, (await api.Anonymous().PostAsJsonAsync("/api/auth/register", new
+        {
+            email = buyerEmail,
+            password = "Password@123",
+            displayName = "Buyer Chọn Món Giỏ Hàng",
+        })).StatusCode);
+
+        var buyer = await api.LoginAs(buyerEmail, "Password@123");
+        var addrRes = await buyer.PostAsJsonAsync("/api/addresses", new
+        {
+            fullName = "Buyer Chọn Món",
+            phone = "0905556677",
+            line = "12 Nguyễn Trãi",
+            city = "Hà Nội",
+            isDefault = true,
+        });
+        Assert.Equal(HttpStatusCode.Created, addrRes.StatusCode);
+        var addressId = (await HttpAssert.Json(addrRes)).GetProperty("id").GetInt32();
+
+        Assert.Equal(HttpStatusCode.NoContent, (await buyer.PostAsJsonAsync("/api/cart/items", new { listingId = itemAHighShipId, quantity = 1 })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await buyer.PostAsJsonAsync("/api/cart/items", new { listingId = itemALowShipId, quantity = 2 })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await buyer.PostAsJsonAsync("/api/cart/items", new { listingId = itemBOtherId, quantity = 1 })).StatusCode);
+
+        // Chỉ tick chọn đúng 1 món có ship 15,000 đ (x2) -> tổng 175,000 đ, không còn tính ship gộp 30,000 đ của món bị bỏ chọn.
+        var checkoutRes = await buyer.PostAsJsonAsync("/api/checkout", new
+        {
+            addressId,
+            listingIds = new[] { itemALowShipId },
+            expectedTotal = 175_000m,
+        });
+        Assert.Equal(HttpStatusCode.Created, checkoutRes.StatusCode);
+        var created = (await HttpAssert.Json(checkoutRes)).EnumerateArray().ToArray();
+        Assert.Single(created);
+        var createdOrderId = created[0].GetProperty("orderId").GetInt32();
+        Assert.Equal(175_000m, created[0].GetProperty("total").GetDecimal());
+
+        var orderShippingFee = await api.Db(db => db.Orders.Where(o => o.Id == createdOrderId).Select(o => o.ShippingFee).SingleAsync());
+        Assert.Equal(15_000m, orderShippingFee);
+
+        // Hai món không chọn vẫn còn nguyên trong giỏ hàng.
+        var buyerId = await UserId(buyerEmail);
+        var remainingIds = await api.Db(db => db.CartItems
+            .Where(c => c.BuyerId == buyerId)
+            .OrderBy(c => c.ListingId)
+            .Select(c => c.ListingId)
+            .ToListAsync());
+        Assert.Equal(new[] { itemAHighShipId, itemBOtherId }.OrderBy(x => x).ToArray(), remainingIds.ToArray());
+    }
+
+    [Fact]
+    public async Task Audit_partial_cart_checkout_rejects_missing_selected_listing_id()
+    {
+        var buyer = await api.LoginAs("an.nguyenvan98@gmail.com");
+        var buyerId = await UserId("an.nguyenvan98@gmail.com");
+        var listingId = await ListingId("Clean Code");
+
+        await api.Db(db => db.CartItems.Where(c => c.BuyerId == buyerId).ExecuteDeleteAsync());
+        Assert.Equal(HttpStatusCode.NoContent, (await buyer.PostAsJsonAsync("/api/cart/items", new { listingId, quantity = 1 })).StatusCode);
+
+        var ordersBefore = await api.Db(db => db.Orders.CountAsync(o => o.BuyerId == buyerId));
+        var res = await buyer.PostAsJsonAsync("/api/checkout", new
+        {
+            addressId = await DefaultAddressId(buyerId),
+            listingIds = new[] { listingId, 999_999 },
+        });
+
+        Assert.Equal(HttpStatusCode.Conflict, res.StatusCode);
+        Assert.Equal("cart.items_changed", await HttpAssert.ProblemCode(res));
+        Assert.Equal(ordersBefore, await api.Db(db => db.Orders.CountAsync(o => o.BuyerId == buyerId)));
+        Assert.Equal(1, await api.Db(db => db.CartItems.CountAsync(c => c.BuyerId == buyerId && c.ListingId == listingId)));
+    }
 }

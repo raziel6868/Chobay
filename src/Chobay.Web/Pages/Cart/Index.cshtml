@@ -1,16 +1,35 @@
 @page
+@using System.Globalization
 @model Chobay.Web.Pages.Cart.IndexModel
 @{
     ViewData["Title"] = "Giỏ hàng";
-    var hasInvalidCartItems = Model.Cart.Groups
-        .SelectMany(g => g.Items)
-        .Any(i => !i.IsPurchasable || i.Quantity > i.AvailableStock);
+    var allLines = Model.Cart.Groups.SelectMany(g => g.Items).ToList();
+    var validLines = allLines.Where(i => i.IsPurchasable && i.Quantity <= i.AvailableStock).ToList();
+    var hasInvalidCartItems = validLines.Count < allLines.Count;
+
+    var initialSelectedQty = 0;
+    var initialOrderCount = 0;
+    var initialTotalShipping = 0m;
+    var initialGrandTotal = 0m;
+
+    foreach (var g in Model.Cart.Groups)
+    {
+        var sel = g.Items.Where(i => Model.InitialSelectedListingIds.Contains(i.ListingId)).ToList();
+        if (sel.Count == 0) continue;
+        initialOrderCount++;
+        initialSelectedQty += sel.Sum(i => i.Quantity);
+        var ship = sel.Max(i => i.ShippingFee);
+        initialTotalShipping += ship;
+        initialGrandTotal += sel.Sum(i => i.LineTotal) + ship;
+    }
+
+    var allValidInitiallySelected = validLines.Count > 0 && validLines.All(i => Model.InitialSelectedListingIds.Contains(i.ListingId));
 }
 
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
     <div>
         <h1 class="h3 fw-bold mb-1">Giỏ hàng của bạn</h1>
-        <p class="small text-muted mb-0">Sản phẩm được gom theo từng người bán để tối ưu phí giao hàng khi mua nhiều món cùng shop.</p>
+        <p class="small text-muted mb-0">Tick chọn từng sản phẩm hoặc từng shop bạn muốn thanh toán ngay; các món còn lại vẫn được giữ nguyên trong giỏ.</p>
     </div>
     <a class="btn btn-outline-primary btn-sm" asp-page="/Listings/Index">
         <i class="bi bi-arrow-left me-1"></i>Tiếp tục mua sắm
@@ -39,27 +58,87 @@
 else
 {
     <div class="row g-4">
-        @* Danh sách nhóm theo người bán *@
+        @* Danh sách nhóm theo người bán kèm checkbox chọn món *@
         <div class="col-lg-8">
+            @if (Model.BuyNowLine is { } bnLine && allLines.Count > 1)
+            {
+                <div class="alert alert-info border-0 shadow-sm small d-flex flex-wrap align-items-center gap-2 mb-3">
+                    <i class="bi bi-lightning-charge-fill text-primary"></i>
+                    <span>
+                        Chế độ <strong>Mua ngay</strong>: hệ thống đã chọn sẵn <strong>@bnLine.Title</strong>. Bạn có thể đặt ngay hoặc tick thêm sản phẩm khác nếu muốn gộp đơn.
+                    </span>
+                </div>
+            }
+
+            <div class="chobay-panel px-3 py-2 mb-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <div class="form-check mb-0 d-flex align-items-center gap-2">
+                    <input class="form-check-input mt-0"
+                           type="checkbox"
+                           id="cartSelectAll"
+                           checked="@allValidInitiallySelected"
+                           disabled="@(validLines.Count == 0)" />
+                    <label class="form-check-label fw-semibold small" for="cartSelectAll" style="cursor: pointer;">
+                        Chọn tất cả (@validLines.Count sản phẩm hợp lệ)
+                    </label>
+                </div>
+                <span class="small text-muted" id="cartSelectedCounter">
+                    Đang chọn <strong class="text-primary">@initialSelectedQty</strong> sản phẩm · <strong>@initialOrderCount</strong> đơn
+                </span>
+            </div>
+
             @foreach (var group in Model.Cart.Groups)
             {
-                <div class="chobay-panel mb-3 overflow-hidden">
+                var groupValidItems = group.Items.Where(i => i.IsPurchasable && i.Quantity <= i.AvailableStock).ToList();
+                var groupSelectedItems = group.Items.Where(i => Model.InitialSelectedListingIds.Contains(i.ListingId)).ToList();
+                var groupAllSelected = groupValidItems.Count > 0 && groupValidItems.All(i => Model.InitialSelectedListingIds.Contains(i.ListingId));
+                var groupSelSubtotal = groupSelectedItems.Sum(i => i.LineTotal);
+                var groupSelShip = groupSelectedItems.Count == 0 ? 0m : groupSelectedItems.Max(i => i.ShippingFee);
+                var groupSelTotal = groupSelSubtotal + groupSelShip;
+
+                <div class="chobay-panel mb-3 overflow-hidden" data-seller-group="@group.SellerId">
                     <div class="px-3 py-2 bg-light border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
-                        <div class="fw-semibold d-flex align-items-center gap-2">
-                            <i class="bi bi-shop text-primary"></i>
-                            <span>@group.SellerName</span>
+                        <div class="d-flex align-items-center gap-2">
+                            <input class="form-check-input mt-0 cart-shop-check"
+                                   type="checkbox"
+                                   id="shopCheck-@group.SellerId"
+                                   data-seller-id="@group.SellerId"
+                                   checked="@groupAllSelected"
+                                   disabled="@(groupValidItems.Count == 0)"
+                                   aria-label="Chọn tất cả sản phẩm của @group.SellerName" />
+                            <label class="fw-semibold d-flex align-items-center gap-2 mb-0" for="shopCheck-@group.SellerId" style="cursor: pointer;">
+                                <i class="bi bi-shop text-primary"></i>
+                                <span>@group.SellerName</span>
+                            </label>
                         </div>
-                        <span class="badge rounded-pill bg-white text-dark border small fw-normal">
+                        <span class="badge rounded-pill bg-white text-dark border small fw-normal" data-shop-ship-badge="@group.SellerId">
                             <i class="bi bi-truck text-primary me-1"></i>
-                            @(group.ShippingFee == 0 ? "Miễn phí vận chuyển" : $"Phí giao hàng: {group.ShippingFee:N0} đ")
+                            @(groupSelectedItems.Count == 0
+                                ? "Chưa chọn sản phẩm"
+                                : groupSelShip == 0 ? "Miễn phí vận chuyển" : $"Phí giao hàng: {groupSelShip:N0} đ")
                         </span>
                     </div>
 
                     <div class="divide-y">
                         @foreach (var line in group.Items)
                         {
-                            <div class="p-3 border-bottom">
+                            var isValid = line.IsPurchasable && line.Quantity <= line.AvailableStock;
+                            var isChecked = isValid && Model.InitialSelectedListingIds.Contains(line.ListingId);
+                            <div class="p-3 border-bottom @(!isValid ? "bg-light-subtle opacity-75" : "")">
                                 <div class="row g-3 align-items-center">
+                                    <div class="col-auto">
+                                        <input class="form-check-input cart-item-check"
+                                               type="checkbox"
+                                               id="itemCheck-@line.ListingId"
+                                               data-listing-id="@line.ListingId"
+                                               data-seller-id="@group.SellerId"
+                                               data-qty="@line.Quantity"
+                                               data-line-total="@line.LineTotal.ToString(CultureInfo.InvariantCulture)"
+                                               data-shipping="@line.ShippingFee.ToString(CultureInfo.InvariantCulture)"
+                                               checked="@isChecked"
+                                               disabled="@(!isValid)"
+                                               aria-label="Chọn @line.Title" />
+                                    </div>
+
                                     <div class="col-auto">
                                         @if (!string.IsNullOrWhiteSpace(line.ThumbnailUrl))
                                         {
@@ -77,6 +156,10 @@ else
                                         <a asp-page="/Listings/Detail" asp-route-id="@line.ListingId" class="text-decoration-none text-dark fw-semibold d-inline-block mb-1">
                                             @line.Title
                                         </a>
+                                        @if (Model.BuyNow == line.ListingId && allLines.Count > 1)
+                                        {
+                                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle ms-1">Mua ngay</span>
+                                        }
                                         <div class="small text-muted d-flex flex-wrap gap-2 align-items-center">
                                             <span>Đơn giá: <strong class="text-dark">@line.UnitPrice.ToString("N0") đ</strong></span>
                                             <span>·</span>
@@ -134,112 +217,27 @@ else
 
                     <div class="p-3 bg-light small">
                         <div class="d-flex justify-content-between mb-1">
-                            <span class="text-muted">Tạm tính</span>
-                            <span class="fw-semibold">@group.Subtotal.ToString("N0") đ</span>
+                            <span class="text-muted">Tạm tính món đã chọn</span>
+                            <span class="fw-semibold" data-shop-subtotal="@group.SellerId">@groupSelSubtotal.ToString("N0") đ</span>
                         </div>
                         <div class="d-flex justify-content-between mb-2">
                             <span class="text-muted">Phí vận chuyển (tối ưu cho đơn gộp cùng shop)</span>
-                            <span>@(group.ShippingFee == 0 ? "Miễn phí" : $"{group.ShippingFee:N0} đ")</span>
+                            <span data-shop-shipping="@group.SellerId">
+                                @(groupSelectedItems.Count == 0 ? "0 đ" : (groupSelShip == 0 ? "Miễn phí" : $"{groupSelShip:N0} đ"))
+                            </span>
                         </div>
                         <div class="d-flex justify-content-between pt-2 border-top align-items-center">
                             <span class="fw-bold text-dark">Tổng đơn shop này</span>
-                            <span class="fw-bold text-primary fs-6">@group.Total.ToString("N0") đ</span>
+                            <span class="fw-bold text-primary fs-6" data-shop-total="@group.SellerId">@groupSelTotal.ToString("N0") đ</span>
                         </div>
                     </div>
                 </div>
             }
         </div>
 
-        @* Cột phải: Chọn địa chỉ & Đặt hàng *@
+        @* Cột phải: Chọn địa chỉ & Đặt hàng cho phần đã tick *@
         <div class="col-lg-4">
             <div class="sticky-summary">
-                @if (Model.BuyNowLine is { } bn)
-                {
-                    var bnValid = bn.IsPurchasable && bn.Quantity <= bn.AvailableStock;
-                    var bnTotal = bn.LineTotal + bn.ShippingFee;
-                    <div class="chobay-panel p-4 mb-3 border-primary shadow-sm" style="background: linear-gradient(135deg, #f0fdfa 0%, #ffffff 70%);">
-                        <div class="d-flex justify-content-between align-items-center pb-2 mb-3 border-bottom">
-                            <h2 class="h6 fw-bold mb-0 text-primary">
-                                <i class="bi bi-lightning-charge-fill me-1"></i>Mua ngay sản phẩm vừa chọn
-                            </h2>
-                            <span class="badge bg-primary-subtle text-primary">1 đơn riêng</span>
-                        </div>
-
-                        <div class="small mb-3">
-                            <div class="fw-semibold text-dark mb-1">@bn.Title</div>
-                            <div class="text-muted mb-2">Shop: <strong class="text-dark">@Model.BuyNowSellerName</strong> · Số lượng: <strong>@bn.Quantity</strong></div>
-                            <div class="d-flex justify-content-between mb-1">
-                                <span class="text-muted">Tiền hàng</span>
-                                <span>@bn.LineTotal.ToString("N0") đ</span>
-                            </div>
-                            <div class="d-flex justify-content-between mb-2">
-                                <span class="text-muted">Phí vận chuyển</span>
-                                <span>@(bn.ShippingFee == 0 ? "Miễn phí" : $"{bn.ShippingFee:N0} đ")</span>
-                            </div>
-                            <div class="d-flex justify-content-between align-items-center pt-2 border-top">
-                                <span class="fw-semibold">Tổng đơn mua ngay</span>
-                                <strong class="text-primary fs-4">@bnTotal.ToString("N0") đ</strong>
-                            </div>
-                        </div>
-
-                        @if (!bnValid)
-                        {
-                            <div class="alert alert-warning small mb-3">
-                                Sản phẩm mua ngay hiện không đủ tồn kho hoặc đã ngừng bán.
-                            </div>
-                        }
-
-                        <form method="post" asp-page-handler="CheckoutBuyNow">
-                            <input type="hidden" name="listingId" value="@bn.ListingId" />
-                            <input type="hidden" name="BuyNow" value="@Model.BuyNow" />
-                            <input type="hidden" name="expectedTotal" value="@bnTotal.ToString(System.Globalization.CultureInfo.InvariantCulture)" />
-                            <div class="mb-3">
-                                <label class="form-label small fw-semibold d-flex align-items-center gap-1">
-                                    <i class="bi bi-geo-alt text-primary"></i>
-                                    <span>Địa chỉ giao hàng</span>
-                                </label>
-                                @if (Model.Addresses.Count == 0)
-                                {
-                                    <div class="alert alert-warning small mb-0">
-                                        Vui lòng thêm địa chỉ ở bên dưới trước khi đặt hàng.
-                                    </div>
-                                }
-                                else
-                                {
-                                    <div class="d-flex flex-column gap-2">
-                                        @foreach (var addr in Model.Addresses)
-                                        {
-                                            var isChecked = Model.SelectedAddressId == addr.Id;
-                                            <label class="border rounded-3 p-2 small d-flex align-items-start gap-2 @(isChecked ? "border-primary bg-white" : "bg-white")"
-                                                   for="bn-addr-@addr.Id" style="cursor: pointer;">
-                                                <input class="form-check-input mt-1 flex-shrink-0" type="radio"
-                                                       name="SelectedAddressId" value="@addr.Id" id="bn-addr-@addr.Id" checked="@isChecked" />
-                                                <span class="flex-grow-1">
-                                                    <strong class="text-dark">@addr.FullName · @addr.Phone</strong>
-                                                    <span class="text-muted d-block mt-1">@addr.Line, @addr.City</span>
-                                                </span>
-                                            </label>
-                                        }
-                                    </div>
-                                }
-                            </div>
-                            <button type="submit"
-                                    class="btn btn-primary btn-lg w-100 fw-semibold mb-2"
-                                    disabled="@(Model.Addresses.Count == 0 || !bnValid)"
-                                    data-disable-on-submit
-                                    data-loading-text="Đang tạo đơn...">
-                                <i class="bi bi-lightning-charge-fill me-1"></i>Đặt ngay sản phẩm này
-                            </button>
-                            <div class="text-center">
-                                <a asp-page="/Cart/Index" class="small text-decoration-none text-muted">
-                                    Hoặc chuyển sang đặt toàn bộ giỏ hàng (@Model.Cart.Groups.Count đơn)
-                                </a>
-                            </div>
-                        </form>
-                    </div>
-                }
-                else
-                {
                 <div class="chobay-panel p-4 mb-3">
                     <h2 class="h6 fw-bold pb-2 mb-3 border-bottom">
                         <i class="bi bi-bag-check text-primary me-2"></i>Tóm tắt đặt hàng
@@ -247,16 +245,22 @@ else
 
                     <div class="small mb-3">
                         <div class="d-flex justify-content-between mb-2">
-                            <span class="text-muted">Tổng sản phẩm</span>
-                            <strong>@Model.Cart.TotalItems sản phẩm</strong>
+                            <span class="text-muted">Sản phẩm đã chọn</span>
+                            <strong id="summarySelectedQty">@initialSelectedQty sản phẩm</strong>
                         </div>
                         <div class="d-flex justify-content-between mb-2">
                             <span class="text-muted">Số đơn hàng sẽ tạo</span>
-                            <strong>@Model.Cart.Groups.Count đơn</strong>
+                            <strong id="summaryOrderCount">@initialOrderCount đơn</strong>
+                        </div>
+                        <div class="d-flex justify-content-between mb-2">
+                            <span class="text-muted">Tổng phí vận chuyển</span>
+                            <span id="summaryShipping">
+                                @(initialOrderCount == 0 ? "0 đ" : (initialTotalShipping == 0 ? "Miễn phí" : $"{initialTotalShipping:N0} đ"))
+                            </span>
                         </div>
                         <div class="d-flex justify-content-between align-items-center pt-2 border-top">
                             <span class="fw-semibold">Tổng thanh toán</span>
-                            <strong class="text-primary fs-4">@Model.Cart.GrandTotal.ToString("N0") đ</strong>
+                            <strong class="text-primary fs-4" id="summaryGrandTotal">@initialGrandTotal.ToString("N0") đ</strong>
                         </div>
                     </div>
 
@@ -264,12 +268,20 @@ else
                     {
                         <div class="alert alert-warning small d-flex align-items-start gap-2 mb-3">
                             <i class="bi bi-exclamation-triangle-fill mt-1"></i>
-                            <span>Một số sản phẩm trong giỏ hiện ngừng bán hoặc vượt quá tồn kho. Vui lòng cập nhật số lượng hoặc xoá khỏi giỏ trước khi đặt hàng.</span>
+                            <span>Một số sản phẩm ngừng bán hoặc vượt tồn kho đã được tự động bỏ chọn và sẽ không cản trở bạn đặt các món hợp lệ khác.</span>
                         </div>
                     }
 
-                    <form method="post" asp-page-handler="Checkout">
-                        <input type="hidden" name="expectedTotal" value="@Model.Cart.GrandTotal.ToString(System.Globalization.CultureInfo.InvariantCulture)" />
+                    <form method="post" asp-page-handler="Checkout" id="checkoutForm">
+                        <input type="hidden" name="BuyNow" value="@Model.BuyNow" />
+                        <input type="hidden" name="expectedTotal" id="checkoutExpectedTotal" value="@initialGrandTotal.ToString(CultureInfo.InvariantCulture)" />
+                        <div id="selectedListingInputs">
+                            @foreach (var id in Model.InitialSelectedListingIds)
+                            {
+                                <input type="hidden" name="selectedListingIds" value="@id" />
+                            }
+                        </div>
+
                         <div class="mb-3">
                             <label class="form-label small fw-semibold d-flex align-items-center gap-1">
                                 <i class="bi bi-geo-alt text-primary"></i>
@@ -314,15 +326,23 @@ else
                         </div>
 
                         <button type="submit"
+                                id="checkoutSubmitBtn"
                                 class="btn btn-primary btn-lg w-100 fw-semibold"
-                                disabled="@(Model.Addresses.Count == 0 || hasInvalidCartItems)"
+                                data-has-address="@(Model.Addresses.Count > 0 ? "true" : "false")"
+                                disabled="@(Model.Addresses.Count == 0 || initialSelectedQty == 0)"
                                 data-disable-on-submit
                                 data-loading-text="Đang tạo đơn...">
-                            <i class="bi bi-check2-circle me-1"></i>Đặt hàng (@Model.Cart.Groups.Count đơn)
+                            @if (initialSelectedQty > 0)
+                            {
+                                <span>Đặt hàng (@initialSelectedQty sản phẩm · @initialOrderCount đơn)</span>
+                            }
+                            else
+                            {
+                                <span>Chọn sản phẩm để đặt hàng</span>
+                            }
                         </button>
                     </form>
                 </div>
-                }
 
                 @* Khối thêm địa chỉ giao hàng mới thu gọn *@
                 <div class="chobay-panel overflow-hidden">
@@ -365,4 +385,180 @@ else
             </div>
         </div>
     </div>
+}
+
+@section Scripts {
+    <script>
+        (function () {
+            const selectAll = document.getElementById("cartSelectAll");
+            const shopChecks = Array.from(document.querySelectorAll(".cart-shop-check"));
+            const itemChecks = Array.from(document.querySelectorAll(".cart-item-check"));
+            if (itemChecks.length === 0) return;
+
+            const toCents = (val) => Math.round(Number(val || 0) * 100);
+            const formatMoney = (cents) => {
+                const v = Math.round(cents) / 100;
+                return v.toLocaleString("en-US", { maximumFractionDigits: cents % 100 === 0 ? 0 : 2 }) + " đ";
+            };
+            const toInvariantString = (cents) => {
+                if (cents % 100 === 0) return String(cents / 100);
+                return (cents / 100).toFixed(2);
+            };
+
+            function recalculate() {
+                let totalQty = 0;
+                let totalOrders = 0;
+                let totalShippingCents = 0;
+                let grandTotalCents = 0;
+                const selectedIds = [];
+
+                shopChecks.forEach((shopCheck) => {
+                    const sellerId = shopCheck.dataset.sellerId;
+                    const shopItems = itemChecks.filter((cb) => cb.dataset.sellerId === sellerId);
+                    const enabledItems = shopItems.filter((cb) => !cb.disabled);
+                    const checkedItems = enabledItems.filter((cb) => cb.checked);
+
+                    // Cập nhật trạng thái checkbox tổng của shop (hỗ trợ indeterminate).
+                    if (enabledItems.length === 0) {
+                        shopCheck.checked = false;
+                        shopCheck.indeterminate = false;
+                    } else if (checkedItems.length === 0) {
+                        shopCheck.checked = false;
+                        shopCheck.indeterminate = false;
+                    } else if (checkedItems.length === enabledItems.length) {
+                        shopCheck.checked = true;
+                        shopCheck.indeterminate = false;
+                    } else {
+                        shopCheck.checked = false;
+                        shopCheck.indeterminate = true;
+                    }
+
+                    // Tính lại tạm tính và phí ship gộp (MAX phí ship trong các món được chọn của shop).
+                    let shopSubtotalCents = 0;
+                    let shopShippingCents = 0;
+                    checkedItems.forEach((cb) => {
+                        const qty = parseInt(cb.dataset.qty || "0", 10);
+                        const lineCents = toCents(cb.dataset.lineTotal);
+                        const shipCents = toCents(cb.dataset.shipping);
+                        totalQty += qty;
+                        shopSubtotalCents += lineCents;
+                        if (shipCents > shopShippingCents) {
+                            shopShippingCents = shipCents;
+                        }
+                        selectedIds.push(cb.dataset.listingId);
+                    });
+
+                    const shopTotalCents = checkedItems.length === 0 ? 0 : shopSubtotalCents + shopShippingCents;
+                    if (checkedItems.length > 0) {
+                        totalOrders += 1;
+                        totalShippingCents += shopShippingCents;
+                        grandTotalCents += shopTotalCents;
+                    }
+
+                    const subEl = document.querySelector(`[data-shop-subtotal="${sellerId}"]`);
+                    const shipEl = document.querySelector(`[data-shop-shipping="${sellerId}"]`);
+                    const totEl = document.querySelector(`[data-shop-total="${sellerId}"]`);
+                    const badgeEl = document.querySelector(`[data-shop-ship-badge="${sellerId}"]`);
+
+                    if (subEl) subEl.textContent = formatMoney(shopSubtotalCents);
+                    if (shipEl) {
+                        shipEl.textContent = checkedItems.length === 0
+                            ? "0 đ"
+                            : (shopShippingCents === 0 ? "Miễn phí" : formatMoney(shopShippingCents));
+                    }
+                    if (totEl) totEl.textContent = formatMoney(shopTotalCents);
+                    if (badgeEl) {
+                        const shipText = checkedItems.length === 0
+                            ? "Chưa chọn sản phẩm"
+                            : (shopShippingCents === 0 ? "Miễn phí vận chuyển" : `Phí giao hàng: ${formatMoney(shopShippingCents)}`);
+                        badgeEl.innerHTML = `<i class="bi bi-truck text-primary me-1"></i>${shipText}`;
+                    }
+                });
+
+                // Đồng bộ checkbox "Chọn tất cả".
+                if (selectAll) {
+                    const enabledAll = itemChecks.filter((cb) => !cb.disabled);
+                    const checkedAll = enabledAll.filter((cb) => cb.checked);
+                    if (enabledAll.length === 0 || checkedAll.length === 0) {
+                        selectAll.checked = false;
+                        selectAll.indeterminate = false;
+                    } else if (checkedAll.length === enabledAll.length) {
+                        selectAll.checked = true;
+                        selectAll.indeterminate = false;
+                    } else {
+                        selectAll.checked = false;
+                        selectAll.indeterminate = true;
+                    }
+                }
+
+                // Cập nhật khu vực tóm tắt và form ẩn gửi lên Checkout.
+                const counterEl = document.getElementById("cartSelectedCounter");
+                if (counterEl) {
+                    counterEl.innerHTML = `Đang chọn <strong class="text-primary">${totalQty}</strong> sản phẩm · <strong>${totalOrders}</strong> đơn`;
+                }
+
+                const qtyEl = document.getElementById("summarySelectedQty");
+                const orderEl = document.getElementById("summaryOrderCount");
+                const shipSummaryEl = document.getElementById("summaryShipping");
+                const grandEl = document.getElementById("summaryGrandTotal");
+                const expectedInput = document.getElementById("checkoutExpectedTotal");
+                const inputsContainer = document.getElementById("selectedListingInputs");
+                const submitBtn = document.getElementById("checkoutSubmitBtn");
+
+                if (qtyEl) qtyEl.textContent = `${totalQty} sản phẩm`;
+                if (orderEl) orderEl.textContent = `${totalOrders} đơn`;
+                if (shipSummaryEl) {
+                    shipSummaryEl.textContent = totalOrders === 0
+                        ? "0 đ"
+                        : (totalShippingCents === 0 ? "Miễn phí" : formatMoney(totalShippingCents));
+                }
+                if (grandEl) grandEl.textContent = formatMoney(grandTotalCents);
+                if (expectedInput) expectedInput.value = toInvariantString(grandTotalCents);
+
+                if (inputsContainer) {
+                    inputsContainer.replaceChildren();
+                    selectedIds.forEach((id) => {
+                        const input = document.createElement("input");
+                        input.type = "hidden";
+                        input.name = "selectedListingIds";
+                        input.value = id;
+                        inputsContainer.appendChild(input);
+                    });
+                }
+
+                if (submitBtn) {
+                    const hasAddress = submitBtn.dataset.hasAddress === "true";
+                    submitBtn.disabled = !hasAddress || selectedIds.length === 0;
+                    submitBtn.textContent = selectedIds.length > 0
+                        ? `Đặt hàng (${totalQty} sản phẩm · ${totalOrders} đơn)`
+                        : "Chọn sản phẩm để đặt hàng";
+                }
+            }
+
+            if (selectAll) {
+                selectAll.addEventListener("change", () => {
+                    const checked = selectAll.checked;
+                    itemChecks.forEach((cb) => {
+                        if (!cb.disabled) cb.checked = checked;
+                    });
+                    recalculate();
+                });
+            }
+
+            shopChecks.forEach((shopCheck) => {
+                shopCheck.addEventListener("change", () => {
+                    const sellerId = shopCheck.dataset.sellerId;
+                    const checked = shopCheck.checked;
+                    itemChecks
+                        .filter((cb) => cb.dataset.sellerId === sellerId && !cb.disabled)
+                        .forEach((cb) => { cb.checked = checked; });
+                    recalculate();
+                });
+            });
+
+            itemChecks.forEach((cb) => cb.addEventListener("change", recalculate));
+
+            recalculate();
+        })();
+    </script>
 }

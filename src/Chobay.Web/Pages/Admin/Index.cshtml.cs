@@ -59,11 +59,37 @@ public class IndexModel(ChobayApiClient api) : PageModel
         }
     }
 
+    public static readonly (string? Code, string Label)[] OrderStatusTabs =
+    [
+        (null, "Tất cả"),
+        ("PendingPayment", "Chờ thanh toán"),
+        ("Paid", "Chờ giao hàng"),
+        ("Shipped", "Đang vận chuyển"),
+        ("Delivered", "Đã giao hàng"),
+        ("Completed", "Hoàn thành"),
+        ("Cancelled", "Đã huỷ"),
+    ];
+
+    [BindProperty(SupportsGet = true)] public string? OrderStatus { get; set; }
+
     public AdminDashboardDto? Dashboard { get; set; }
     public List<AdminUserDto> Users { get; set; } = [];
     public List<AdminListingDto> Listings { get; set; } = [];
     public List<OrderSummaryDto> Orders { get; set; } = [];
     public string? Error { get; set; }
+
+    public string? NormalizedOrderStatus =>
+        OrderStatusTabs.Any(t => t.Code is not null && string.Equals(t.Code, OrderStatus, StringComparison.OrdinalIgnoreCase))
+            ? OrderStatusTabs.First(t => t.Code is not null && string.Equals(t.Code, OrderStatus, StringComparison.OrdinalIgnoreCase)).Code
+            : null;
+
+    public List<OrderSummaryDto> FilteredOrders =>
+        NormalizedOrderStatus is null
+            ? Orders
+            : Orders.Where(o => o.Status == NormalizedOrderStatus).ToList();
+
+    public int CountOrdersByStatus(string? code) =>
+        code is null ? Orders.Count : Orders.Count(o => o.Status == code);
 
     public async Task OnGetAsync() => await LoadAsync();
 
@@ -141,10 +167,10 @@ public class IndexModel(ChobayApiClient api) : PageModel
     public static string OrderStatusLabel(string status) => status switch
     {
         "PendingPayment" => "Chờ thanh toán",
-        "Paid"           => "Đã thanh toán",
+        "Paid"           => "Chờ giao hàng",
         "Shipped"        => "Đang vận chuyển",
-        "Delivered"      => "Đã giao",
-        "Completed"      => "Hoàn tất",
+        "Delivered"      => "Đã giao hàng",
+        "Completed"      => "Hoàn thành",
         "Cancelled"      => "Đã huỷ",
         _                => status,
     };

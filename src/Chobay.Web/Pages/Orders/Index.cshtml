@@ -3,12 +3,14 @@
 @model Chobay.Web.Pages.Orders.IndexModel
 @{
     ViewData["Title"] = "Đơn hàng đã mua";
+    var filtered = Model.FilteredOrders;
+    var activeStatus = Model.NormalizedStatus;
 }
 
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
     <div>
         <h1 class="h3 fw-bold mb-1">Đơn hàng đã mua</h1>
-        <p class="small text-muted mb-0">Theo dõi trạng thái thanh toán, hành trình giao hàng và đánh giá người bán.</p>
+        <p class="small text-muted mb-0">Theo dõi riêng từng nhóm đơn theo trạng thái thanh toán, vận chuyển, hoàn thành và đã huỷ.</p>
     </div>
     <a class="btn btn-outline-primary btn-sm" asp-page="/Listings/Index">
         <i class="bi bi-bag-plus me-1"></i>Mua thêm sản phẩm
@@ -23,7 +25,7 @@
     </div>
 }
 
-@if (Model.Orders.Count == 0)
+@if (Model.Orders.Count == 0 && activeStatus is null)
 {
     <div class="chobay-panel text-center py-5 px-3">
         <div class="text-muted mb-3"><i class="bi bi-receipt display-4"></i></div>
@@ -36,119 +38,167 @@
 }
 else
 {
-    <div class="d-flex flex-column gap-3">
-        @foreach (var o in Model.Orders)
-        {
-            <div class="chobay-card overflow-hidden">
-                <div class="px-3 py-2 bg-light border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
-                    <div class="d-flex flex-wrap align-items-center gap-2 small">
-                        <strong class="fs-6 text-dark">Đơn #@o.Id</strong>
-                        <span class="text-muted">·</span>
-                        <span class="text-dark fw-medium"><i class="bi bi-shop text-primary me-1"></i>@o.SellerName</span>
-                        <span class="text-muted">·</span>
-                        <span class="text-muted"><i class="bi bi-calendar3 me-1"></i>@VietnamTime.Format(o.CreatedAtUtc)</span>
-                    </div>
-                    <span class="badge rounded-pill px-3 py-2 @Chobay.Web.Pages.Orders.IndexModel.StatusBadge(o.Status)">
-                        <i class="bi @Chobay.Web.Pages.Orders.IndexModel.StatusIcon(o.Status) me-1"></i>@Chobay.Web.Pages.Orders.IndexModel.StatusLabel(o.Status)
-                    </span>
-                </div>
+    <div class="chobay-panel p-2 mb-3 overflow-auto">
+        <ul class="nav nav-pills flex-nowrap gap-1 small" role="tablist">
+            @foreach (var tab in Chobay.Web.Pages.Orders.IndexModel.StatusTabs)
+            {
+                var isActive = tab.Code == activeStatus;
+                var count = Model.CountByStatus(tab.Code);
+                var badgeClass = isActive
+                    ? "bg-white text-primary"
+                    : (tab.Code == "PendingPayment" && count > 0 ? "bg-warning text-dark" : "bg-light text-dark border");
+                <li class="nav-item flex-shrink-0">
+                    <a class="nav-link d-inline-flex align-items-center gap-2 px-3 py-2 text-nowrap @(isActive ? "active" : "")"
+                       asp-page="/Orders/Index"
+                       asp-route-Status="@tab.Code">
+                        <span>@tab.Label</span>
+                        <span class="badge rounded-pill @badgeClass">@count</span>
+                    </a>
+                </li>
+            }
+        </ul>
+    </div>
 
-                <div class="p-3">
-                    @if (o.Status == "PendingPayment")
-                    {
-                        <div class="small text-warning-emphasis bg-warning-subtle border border-warning-subtle rounded-3 px-3 py-2 mb-3 d-inline-flex align-items-center gap-2">
-                            <i class="bi bi-hourglass-split"></i>
-                            <span>Hạn thanh toán: <strong>@VietnamTime.Format(o.CreatedAtUtc.AddMinutes(15))</strong></span>
+    @if (filtered.Count == 0)
+    {
+        <div class="chobay-panel text-center py-5 px-3">
+            <div class="text-muted mb-2"><i class="bi bi-inbox fs-1 opacity-50"></i></div>
+            <h2 class="h6 fw-bold mb-2">
+                Không có đơn hàng nào ở trạng thái "@(activeStatus is null ? "Tất cả" : Chobay.Web.Pages.Orders.IndexModel.StatusLabel(activeStatus))"
+            </h2>
+            <p class="small text-muted mb-3">Bạn có thể chuyển sang tab khác hoặc xem toàn bộ lịch sử đơn hàng của mình.</p>
+            <a class="btn btn-outline-primary btn-sm" asp-page="/Orders/Index">
+                <i class="bi bi-list-ul me-1"></i>Xem tất cả đơn hàng (@Model.Orders.Count)
+            </a>
+        </div>
+    }
+    else
+    {
+        <div class="d-flex flex-column gap-3">
+            @foreach (var o in filtered)
+            {
+                <div class="chobay-card overflow-hidden">
+                    <div class="px-3 py-2 bg-light border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
+                        <div class="d-flex flex-wrap align-items-center gap-2 small">
+                            <strong class="fs-6 text-dark">Đơn #@o.Id</strong>
+                            <span class="text-muted">·</span>
+                            <span class="text-dark fw-medium"><i class="bi bi-shop text-primary me-1"></i>@o.SellerName</span>
+                            <span class="text-muted">·</span>
+                            <span class="text-muted"><i class="bi bi-calendar3 me-1"></i>@VietnamTime.Format(o.CreatedAtUtc)</span>
                         </div>
-                    }
-                    <div class="d-flex flex-column gap-2 mb-3">
-                        @foreach (var item in o.Items)
+                        <span class="badge rounded-pill px-3 py-2 @Chobay.Web.Pages.Orders.IndexModel.StatusBadge(o.Status)">
+                            <i class="bi @Chobay.Web.Pages.Orders.IndexModel.StatusIcon(o.Status) me-1"></i>@Chobay.Web.Pages.Orders.IndexModel.StatusLabel(o.Status)
+                        </span>
+                    </div>
+
+                    <div class="p-3">
+                        @if (o.Status == "PendingPayment")
                         {
-                            <div class="d-flex justify-content-between align-items-center gap-2 small">
-                                <div class="text-dark">
-                                    <span class="fw-medium">@item.TitleSnapshot</span>
-                                    <span class="text-muted ms-1">× @item.Quantity</span>
-                                </div>
-                                <div class="fw-semibold text-nowrap">@item.LineTotal.ToString("N0") đ</div>
+                            <div class="small text-warning-emphasis bg-warning-subtle border border-warning-subtle rounded-3 px-3 py-2 mb-3 d-inline-flex align-items-center gap-2">
+                                <i class="bi bi-hourglass-split"></i>
+                                <span>Hạn thanh toán: <strong>@VietnamTime.Format(o.CreatedAtUtc.AddMinutes(15))</strong></span>
                             </div>
                         }
-                    </div>
+                        else if (o.Status == "Cancelled" && !string.IsNullOrWhiteSpace(o.CancelReason))
+                        {
+                            <div class="small text-danger bg-danger-subtle border border-danger-subtle rounded-3 px-3 py-2 mb-3 d-inline-flex align-items-center gap-2">
+                                <i class="bi bi-info-circle"></i>
+                                <span>Lý do huỷ: <strong>@o.CancelReason</strong></span>
+                            </div>
+                        }
 
-                    @if (!string.IsNullOrEmpty(o.TrackingNumber))
-                    {
-                        <div class="small text-muted bg-light rounded-3 px-3 py-2 mb-3 d-inline-flex align-items-center gap-2">
-                            <i class="bi bi-truck text-primary"></i>
-                            <span>Vận chuyển: <strong class="text-dark">@o.Carrier</strong> · Mã vận đơn: <code>@o.TrackingNumber</code></span>
-                        </div>
-                    }
-
-                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 border-top pt-3">
-                        <div class="small">
-                            <span class="text-muted">Tạm tính: @o.Subtotal.ToString("N0") đ</span>
-                            <span class="text-muted mx-1">·</span>
-                            <span class="text-muted">Phí ship: @(o.ShippingFee == 0 ? "Miễn phí" : $"{o.ShippingFee:N0} đ")</span>
-                            <span class="text-muted mx-1">·</span>
-                            <span class="fw-semibold">Tổng tiền:</span>
-                            <strong class="text-primary fs-5 ms-1">@o.Total.ToString("N0") đ</strong>
-                        </div>
-
-                        <div class="d-flex flex-wrap align-items-center gap-2">
-                            <a class="btn btn-sm btn-outline-secondary" asp-page="/Orders/Detail" asp-route-id="@o.Id">
-                                <i class="bi bi-eye me-1"></i>Chi tiết
-                            </a>
-
-                            @if (o.Status == "PendingPayment")
+                        <div class="d-flex flex-column gap-2 mb-3">
+                            @foreach (var item in o.Items)
                             {
-                                <a class="btn btn-sm btn-primary" asp-page="/Orders/Detail" asp-route-id="@o.Id">
-                                    <i class="bi bi-qr-code-scan me-1"></i>Thanh toán VietQR
+                                <div class="d-flex justify-content-between align-items-center gap-2 small">
+                                    <div class="text-dark">
+                                        <span class="fw-medium">@item.TitleSnapshot</span>
+                                        <span class="text-muted ms-1">× @item.Quantity</span>
+                                    </div>
+                                    <div class="fw-semibold text-nowrap">@item.LineTotal.ToString("N0") đ</div>
+                                </div>
+                            }
+                        </div>
+
+                        @if (!string.IsNullOrEmpty(o.TrackingNumber))
+                        {
+                            <div class="small text-muted bg-light rounded-3 px-3 py-2 mb-3 d-inline-flex align-items-center gap-2">
+                                <i class="bi bi-truck text-primary"></i>
+                                <span>Vận chuyển: <strong class="text-dark">@o.Carrier</strong> · Mã vận đơn: <code>@o.TrackingNumber</code></span>
+                            </div>
+                        }
+
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 border-top pt-3">
+                            <div class="small">
+                                <span class="text-muted">Tạm tính: @o.Subtotal.ToString("N0") đ</span>
+                                <span class="text-muted mx-1">·</span>
+                                <span class="text-muted">Phí ship: @(o.ShippingFee == 0 ? "Miễn phí" : $"{o.ShippingFee:N0} đ")</span>
+                                <span class="text-muted mx-1">·</span>
+                                <span class="fw-semibold">Tổng tiền:</span>
+                                <strong class="text-primary fs-5 ms-1">@o.Total.ToString("N0") đ</strong>
+                            </div>
+
+                            <div class="d-flex flex-wrap align-items-center gap-2">
+                                <a class="btn btn-sm btn-outline-secondary" asp-page="/Orders/Detail" asp-route-id="@o.Id">
+                                    <i class="bi bi-eye me-1"></i>Chi tiết
                                 </a>
 
-                                <form method="post" asp-page-handler="Cancel" class="d-flex align-items-center gap-1">
-                                    <input type="hidden" name="orderId" value="@o.Id" />
-                                    <input type="text" name="reason" value="Đổi ý" class="form-control form-control-sm" style="width: 120px;" placeholder="Lý do huỷ..." required />
-                                    <button type="submit" class="btn btn-sm btn-outline-danger">
-                                        <i class="bi bi-x-circle me-1"></i>Huỷ đơn
-                                    </button>
-                                </form>
-                            }
-                            else if (o.Status == "Shipped")
-                            {
-                                <form method="post" asp-page-handler="ConfirmDelivery">
-                                    <input type="hidden" name="orderId" value="@o.Id" />
-                                    <button type="submit" class="btn btn-sm btn-success">
-                                        <i class="bi bi-box2-check me-1"></i>Đã nhận hàng
-                                    </button>
-                                </form>
-                            }
-                            else if (o.Status == "Delivered" || o.Status == "Completed")
-                            {
-                                var withinFeedbackWindow = o.DeliveredAtUtc is not null && DateTime.UtcNow <= o.DeliveredAtUtc.Value.AddDays(60);
-                                if (o.Status == "Delivered")
+                                @if (o.Status == "PendingPayment")
                                 {
-                                    <form method="post" asp-page-handler="Complete">
+                                    <a class="btn btn-sm btn-primary" asp-page="/Orders/Detail" asp-route-id="@o.Id">
+                                        <i class="bi bi-qr-code-scan me-1"></i>Thanh toán VietQR
+                                    </a>
+
+                                    <form method="post" asp-page-handler="Cancel" class="d-flex align-items-center gap-1">
+                                        <input type="hidden" name="Status" value="@activeStatus" />
                                         <input type="hidden" name="orderId" value="@o.Id" />
-                                        <button type="submit" class="btn btn-sm btn-dark">
-                                            <i class="bi bi-check2-all me-1"></i>Hoàn tất
+                                        <input type="text" name="reason" value="Đổi ý" class="form-control form-control-sm" style="width: 120px;" placeholder="Lý do huỷ..." required />
+                                        <button type="submit" class="btn btn-sm btn-outline-danger">
+                                            <i class="bi bi-x-circle me-1"></i>Huỷ đơn
                                         </button>
                                     </form>
                                 }
-                                if (o.HasLeftFeedback)
+                                else if (o.Status == "Shipped")
                                 {
-                                    <span class="badge bg-success-subtle text-success border border-success-subtle">
-                                        <i class="bi bi-check2 me-1"></i>Đã đánh giá
-                                    </span>
+                                    <form method="post" asp-page-handler="ConfirmDelivery">
+                                        <input type="hidden" name="Status" value="@activeStatus" />
+                                        <input type="hidden" name="orderId" value="@o.Id" />
+                                        <button type="submit" class="btn btn-sm btn-success">
+                                            <i class="bi bi-box2-check me-1"></i>Đã nhận hàng
+                                        </button>
+                                    </form>
                                 }
-                                else if (withinFeedbackWindow)
+                                else if (o.Status == "Delivered" || o.Status == "Completed")
                                 {
-                                    <a class="btn btn-sm btn-outline-primary" asp-page="/Orders/Detail" asp-route-id="@o.Id">
-                                        <i class="bi bi-star me-1"></i>Đánh giá
-                                    </a>
+                                    var withinFeedbackWindow = o.DeliveredAtUtc is not null && DateTime.UtcNow <= o.DeliveredAtUtc.Value.AddDays(60);
+                                    if (o.Status == "Delivered")
+                                    {
+                                        <form method="post" asp-page-handler="Complete">
+                                            <input type="hidden" name="Status" value="@activeStatus" />
+                                            <input type="hidden" name="orderId" value="@o.Id" />
+                                            <button type="submit" class="btn btn-sm btn-dark">
+                                                <i class="bi bi-check2-all me-1"></i>Hoàn tất
+                                            </button>
+                                        </form>
+                                    }
+                                    if (o.HasLeftFeedback)
+                                    {
+                                        <span class="badge bg-success-subtle text-success border border-success-subtle">
+                                            <i class="bi bi-check2 me-1"></i>Đã đánh giá
+                                        </span>
+                                    }
+                                    else if (withinFeedbackWindow)
+                                    {
+                                        <a class="btn btn-sm btn-outline-primary" asp-page="/Orders/Detail" asp-route-id="@o.Id">
+                                            <i class="bi bi-star me-1"></i>Đánh giá
+                                        </a>
+                                    }
                                 }
-                            }
+                            </div>
                         </div>
                     </div>
                 </div>
-            </div>
-        }
-    </div>
+            }
+        </div>
+    }
 }

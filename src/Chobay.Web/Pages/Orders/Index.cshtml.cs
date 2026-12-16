@@ -6,8 +6,34 @@ namespace Chobay.Web.Pages.Orders;
 
 public class IndexModel(ChobayApiClient api) : PageModel
 {
+    public static readonly (string? Code, string Label)[] StatusTabs =
+    [
+        (null, "Tất cả"),
+        ("PendingPayment", "Chờ thanh toán"),
+        ("Paid", "Chờ giao hàng"),
+        ("Shipped", "Đang vận chuyển"),
+        ("Delivered", "Đã giao hàng"),
+        ("Completed", "Hoàn thành"),
+        ("Cancelled", "Đã huỷ"),
+    ];
+
+    [BindProperty(SupportsGet = true)] public string? Status { get; set; }
+
     public List<OrderSummaryDto> Orders { get; set; } = [];
     public string? Error { get; set; }
+
+    public string? NormalizedStatus =>
+        StatusTabs.Any(t => t.Code is not null && string.Equals(t.Code, Status, StringComparison.OrdinalIgnoreCase))
+            ? StatusTabs.First(t => t.Code is not null && string.Equals(t.Code, Status, StringComparison.OrdinalIgnoreCase)).Code
+            : null;
+
+    public List<OrderSummaryDto> FilteredOrders =>
+        NormalizedStatus is null
+            ? Orders
+            : Orders.Where(o => o.Status == NormalizedStatus).ToList();
+
+    public int CountByStatus(string? code) =>
+        code is null ? Orders.Count : Orders.Count(o => o.Status == code);
 
     public async Task OnGetAsync() => await LoadAsync();
 
@@ -29,7 +55,9 @@ public class IndexModel(ChobayApiClient api) : PageModel
         }
 
         TempData["Flash"] = $"Đã huỷ đơn #{orderId}.";
-        return RedirectToPage();
+        return NormalizedStatus is not null
+            ? RedirectToPage(new { Status = "Cancelled" })
+            : RedirectToPage();
     }
 
     public async Task<IActionResult> OnPostConfirmDeliveryAsync(int orderId)
@@ -43,7 +71,9 @@ public class IndexModel(ChobayApiClient api) : PageModel
         }
 
         TempData["Flash"] = $"Đã xác nhận nhận hàng đơn #{orderId}.";
-        return RedirectToPage();
+        return NormalizedStatus is not null
+            ? RedirectToPage(new { Status = "Delivered" })
+            : RedirectToPage();
     }
 
     public async Task<IActionResult> OnPostCompleteAsync(int orderId)
@@ -57,7 +87,9 @@ public class IndexModel(ChobayApiClient api) : PageModel
         }
 
         TempData["Flash"] = $"Đơn #{orderId} đã hoàn tất.";
-        return RedirectToPage();
+        return NormalizedStatus is not null
+            ? RedirectToPage(new { Status = "Completed" })
+            : RedirectToPage();
     }
 
     private async Task LoadAsync()
@@ -72,10 +104,10 @@ public class IndexModel(ChobayApiClient api) : PageModel
     public static string StatusLabel(string status) => status switch
     {
         "PendingPayment" => "Chờ thanh toán",
-        "Paid" => "Đã thanh toán",
+        "Paid" => "Chờ giao hàng",
         "Shipped" => "Đang vận chuyển",
         "Delivered" => "Đã giao hàng",
-        "Completed" => "Hoàn tất",
+        "Completed" => "Hoàn thành",
         "Cancelled" => "Đã huỷ",
         _ => status,
     };
