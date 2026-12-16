@@ -46,7 +46,7 @@ src/Chobay.Api                   Web API (chứa 3 tầng tách biệt rõ theo 
   ├── Services/                  Service Layer: điều phối nghiệp vụ Domain + Repository Layer + background maintenance
   ├── Repositories/              Repository Layer: truy vấn SQL Server qua ChobayDbContext (atomic stock update, OData projection)
   ├── DTOs/                      Request/Response DTO & ListingODataDto
-  ├── Data/                      ChobayDbContext, DbSeeder & Migrations (dùng cho test ChobayDB_Test)
+  ├── Data/                      ChobayDbContext & DbSeeder (dùng cho test ChobayDB_Test)
   └── Auth/ & Infrastructure/    JWT bitmask authorization, DomainExceptionMiddleware & ChobayExceptionHandler (ProblemDetails), CSV OutputFormatter
 src/Chobay.Web                   Client UI: Razor Pages gọi API qua Services/ChobayApiClient, lưu JWT trong cookie HttpOnly (không truy cập DB)
 tests/Chobay.Tests               Slice1_Seller / Slice2_Buyer / Slice3_PostSale (unit) + Integration (API + SQL Server thật ChobayDB_Test)
@@ -78,7 +78,7 @@ flowchart TB
         api_dtos["DTOs/<br/>AuthDtos, CatalogDtos, ListingODataDto, OrderDtos, AdminDtos"]
         api_svc["Services/<br/>10 Business Services + OrderMaintenanceBackgroundService"]
         api_repo["Repositories/<br/>8 IRepository Interfaces & Implementations"]
-        api_data["Data/<br/>ChobayDbContext + DbSeeder + Migrations"]
+        api_data["Data/<br/>ChobayDbContext + DbSeeder"]
     end
 
     subgraph sg_domain["src/Chobay.Domain (Pure Domain Core)"]
@@ -135,8 +135,7 @@ flowchart TB
     test_s3 -->|"Unit Tests"| dom_trust
     test_s3 -->|"Unit Tests"| dom_admin
     test_int -->|"WebApplicationFactory HTTP"| api_ctrl
-    test_int -->|"MigrateAsync + DbSeeder"| api_data
-    test_int -->|"Integration DB (ChobayDB_Test)"| db_test
+    test_int -->|"Run database/ChobayDB.sql + DbSeeder"| db_test
 ```
 
 **Hạ tầng dùng chung:**

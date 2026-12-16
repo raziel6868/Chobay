@@ -37,6 +37,57 @@ public class DetailModel(ChobayApiClient api) : PageModel
         return RedirectToPage(new { id });
     }
 
+    public async Task<IActionResult> OnPostPayAsync(int id, string method, string idempotencyKey)
+    {
+        var key = string.IsNullOrWhiteSpace(idempotencyKey) ? Guid.NewGuid().ToString("N") : idempotencyKey;
+        var res = await api.PayOrderAsync(id, string.IsNullOrWhiteSpace(method) ? "ChobayPay" : method, key);
+        if (!res.Ok) { Error = res.Error; return await OnGetAsync(id); }
+        TempData["Flash"] = $"Thanh toán đơn #{id} thành công (Mã giao dịch: {res.Data?.ProviderTxnId}).";
+        return RedirectToPage(new { id });
+    }
+
+    public async Task<IActionResult> OnPostCancelAsync(int id, string reason)
+    {
+        if (string.IsNullOrWhiteSpace(reason))
+        {
+            Error = "Vui lòng nhập lý do huỷ đơn.";
+            return await OnGetAsync(id);
+        }
+        var res = await api.CancelOrderAsync(id, reason.Trim());
+        if (!res.Ok) { Error = res.Error; return await OnGetAsync(id); }
+        TempData["Flash"] = $"Đã huỷ đơn #{id} và hoàn lại tồn kho.";
+        return RedirectToPage(new { id });
+    }
+
+    public async Task<IActionResult> OnPostConfirmDeliveryAsync(int id)
+    {
+        var res = await api.ConfirmDeliveryAsync(id);
+        if (!res.Ok) { Error = res.Error; return await OnGetAsync(id); }
+        TempData["Flash"] = $"Đã xác nhận nhận hàng đơn #{id}.";
+        return RedirectToPage(new { id });
+    }
+
+    public async Task<IActionResult> OnPostCompleteAsync(int id)
+    {
+        var res = await api.CompleteOrderAsync(id);
+        if (!res.Ok) { Error = res.Error; return await OnGetAsync(id); }
+        TempData["Flash"] = $"Đơn #{id} đã hoàn tất.";
+        return RedirectToPage(new { id });
+    }
+
+    public async Task<IActionResult> OnPostShipOrderAsync(int id, string carrier, string trackingNumber)
+    {
+        if (string.IsNullOrWhiteSpace(carrier) || string.IsNullOrWhiteSpace(trackingNumber))
+        {
+            Error = "Vui lòng nhập đầy đủ đơn vị vận chuyển và mã vận đơn.";
+            return await OnGetAsync(id);
+        }
+        var res = await api.ShipOrderAsync(id, carrier.Trim(), trackingNumber.Trim());
+        if (!res.Ok) { Error = res.Error; return await OnGetAsync(id); }
+        TempData["Flash"] = $"Đã cập nhật vận đơn cho đơn #{id}.";
+        return RedirectToPage(new { id });
+    }
+
     public static string PaymentMethodLabel(string method) => method switch
     {
         "ChobayPay" => "Ví ChobayPay",

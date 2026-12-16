@@ -13,6 +13,8 @@ public class DetailModel(ChobayApiClient api) : PageModel
 
     public int CurrentUserId => int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : 0;
     public bool IsOwnListing => Listing is not null && CurrentUserId > 0 && Listing.SellerId == CurrentUserId;
+    public int InCartQuantity { get; set; }
+    public int RemainingAddable => Listing is null ? 0 : Math.Max(0, Listing.Quantity - InCartQuantity);
 
     [BindProperty] public int Quantity { get; set; } = 1;
 
@@ -25,10 +27,29 @@ public class DetailModel(ChobayApiClient api) : PageModel
         Listing = res.Data;
         var fbRes = await api.GetSellerFeedbackSummaryAsync(Listing.SellerId);
         if (fbRes.Ok) SellerFeedback = fbRes.Data;
+
+        if (User.Identity?.IsAuthenticated == true && !IsOwnListing)
+        {
+            var cartRes = await api.GetCartAsync();
+            if (cartRes.Ok && cartRes.Data is not null)
+            {
+                InCartQuantity = cartRes.Data.Groups
+                    .SelectMany(g => g.Items)
+                    .Where(i => i.ListingId == id)
+                    .Sum(i => i.Quantity);
+            }
+        }
+
         return Page();
     }
 
-    public async Task<IActionResult> OnPostAddToCartAsync(int id)
+    public Task<IActionResult> OnPostAddToCartAsync(int id)
+        => AddLineToCartAsync(id, goToCart: false);
+
+    public Task<IActionResult> OnPostBuyNowAsync(int id)
+        => AddLineToCartAsync(id, goToCart: true);
+
+    private async Task<IActionResult> AddLineToCartAsync(int id, bool goToCart)
     {
         if (User.Identity?.IsAuthenticated != true)
             return RedirectToPage("/Account/Login", new { returnUrl = Url.Page("/Listings/Detail", new { id }) });
@@ -46,8 +67,15 @@ public class DetailModel(ChobayApiClient api) : PageModel
             return await OnGetAsync(id);
         }
 
-        TempData["Flash"] = "Đã thêm sản phẩm vào giỏ hàng.";
-        return RedirectToPage("/Cart/Index");
+        if (goToCart)
+        {
+            TempData["Flash"] = "Đã thêm sản phẩm vào giỏ hàng — mời bạn chọn địa chỉ và đặt hàng.";
+            return RedirectToPage("/Cart/Index");
+        }
+
+        TempData["Flash"] = $"Đã thêm {Quantity} sản phẩm vào giỏ hàng.";
+        TempData["FlashCartLink"] = "1";
+        return RedirectToPage(new { id });
     }
 
     public static string ConditionLabel(string condition) => condition switch

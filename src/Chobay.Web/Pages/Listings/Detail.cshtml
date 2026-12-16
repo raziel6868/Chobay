@@ -114,29 +114,51 @@
             }
             else if (item.IsPurchasable)
             {
-                <form method="post" asp-page-handler="AddToCart" asp-route-id="@item.Id" class="mb-4">
-                    <div class="row g-2 align-items-center">
-                        <div class="col-auto">
-                            <label asp-for="Quantity" class="form-label small fw-semibold mb-0">Số lượng</label>
+                if (Model.RemainingAddable == 0)
+                {
+                    <div class="alert alert-info mb-4">
+                        <div class="d-flex align-items-center gap-2 mb-2">
+                            <i class="bi bi-cart-check-fill fs-5"></i>
+                            <span>Bạn đã thêm toàn bộ số lượng hiện có (<strong>@Model.InCartQuantity/@item.Quantity</strong>) vào giỏ hàng.</span>
                         </div>
-                        <div class="col-auto">
+                        <a asp-page="/Cart/Index" class="btn btn-primary btn-lg w-100 fw-semibold">
+                            <i class="bi bi-bag-check me-2"></i>Đi tới giỏ hàng &amp; Thanh toán
+                        </a>
+                    </div>
+                }
+                else
+                {
+                    if (Model.InCartQuantity > 0)
+                    {
+                        <div class="small text-primary bg-primary-soft border border-primary-subtle rounded-3 px-3 py-2 mb-3">
+                            <i class="bi bi-cart-check me-1"></i>
+                            Bạn đã có <strong>@Model.InCartQuantity</strong> sản phẩm này trong giỏ hàng (có thể thêm tối đa <strong>@Model.RemainingAddable</strong> sản phẩm nữa).
+                        </div>
+                    }
+                    <form method="post" class="mb-4">
+                        <div class="d-flex align-items-center gap-3 mb-3">
+                            <label asp-for="Quantity" class="form-label small fw-semibold mb-0">Số lượng</label>
                             <div class="input-group" style="width: 132px;">
                                 <button type="button" class="btn btn-outline-secondary btn-sm" id="qtyMinus" aria-label="Giảm số lượng">
                                     <i class="bi bi-dash"></i>
                                 </button>
-                                <input asp-for="Quantity" id="qtyInput" type="number" min="1" max="@item.Quantity" class="form-control form-control-sm text-center fw-semibold" />
+                                <input asp-for="Quantity" id="qtyInput" type="number" min="1" max="@Model.RemainingAddable" class="form-control form-control-sm text-center fw-semibold" />
                                 <button type="button" class="btn btn-outline-secondary btn-sm" id="qtyPlus" aria-label="Tăng số lượng">
                                     <i class="bi bi-plus"></i>
                                 </button>
                             </div>
+                            <span class="small text-muted">Tối đa @Model.RemainingAddable sản phẩm</span>
                         </div>
-                        <div class="col-12 col-sm">
-                            <button type="submit" class="btn btn-primary btn-lg w-100 fw-semibold">
-                                <i class="bi bi-cart-plus me-2"></i>Thêm vào giỏ hàng
+                        <div class="d-flex flex-column flex-sm-row gap-2">
+                            <button type="submit" asp-page-handler="BuyNow" asp-route-id="@item.Id" class="btn btn-primary btn-lg flex-fill fw-semibold">
+                                <i class="bi bi-lightning-charge-fill me-1"></i>Mua ngay
+                            </button>
+                            <button type="submit" asp-page-handler="AddToCart" asp-route-id="@item.Id" class="btn btn-outline-primary btn-lg flex-fill fw-semibold">
+                                <i class="bi bi-cart-plus me-1"></i>Thêm vào giỏ hàng
                             </button>
                         </div>
-                    </div>
-                </form>
+                    </form>
+                }
             }
             else
             {
@@ -209,9 +231,9 @@
     </div>
 </div>
 
-@* Mô tả sản phẩm & Lịch sử điều chỉnh giá *@
+@* Mô tả sản phẩm *@
 <div class="row g-4 mt-1">
-    <div class="@(item.Prices.Count > 1 ? "col-lg-7" : "col-12")">
+    <div class="col-12">
         <div class="chobay-panel p-4 h-100">
             <h2 class="h5 fw-bold mb-3">
                 <i class="bi bi-file-text text-primary me-2"></i>Mô tả sản phẩm
@@ -226,36 +248,6 @@
             }
         </div>
     </div>
-
-    @if (item.Prices.Count > 1)
-    {
-        <div class="col-lg-5">
-            <div class="chobay-panel p-4 h-100">
-                <h2 class="h5 fw-bold mb-3">
-                    <i class="bi bi-graph-up-arrow text-primary me-2"></i>Lịch sử điều chỉnh giá
-                </h2>
-                <div class="table-responsive">
-                    <table class="table table-sm align-middle mb-0 small">
-                        <thead class="table-light">
-                            <tr>
-                                <th>Thời điểm áp dụng</th>
-                                <th class="text-end">Mức giá</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @foreach (var p in item.Prices.OrderByDescending(x => x.EffectiveFromUtc))
-                            {
-                                <tr>
-                                    <td class="text-muted">@p.EffectiveFromUtc.ToString("dd/MM/yyyy HH:mm")</td>
-                                    <td class="text-end fw-semibold">@p.Price.ToString("N0") đ</td>
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-        </div>
-    }
 </div>
 
 @section Scripts {

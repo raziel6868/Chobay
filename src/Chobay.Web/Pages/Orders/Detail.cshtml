@@ -1,4 +1,5 @@
 @page "{id:int}"
+@using Chobay.Web.Services
 @model Chobay.Web.Pages.Orders.DetailModel
 @{
     ViewData["Title"] = $"Đơn hàng #{Model.Order?.Id}";
@@ -71,7 +72,7 @@
                 }
                 @if (o.CancelledAtUtc is not null)
                 {
-                    <span class="ms-2 text-muted">(@o.CancelledAtUtc.Value.ToString("dd/MM/yyyy HH:mm"))</span>
+                    <span class="ms-2 text-muted">(@VietnamTime.Format(o.CancelledAtUtc.Value))</span>
                 }
             </div>
         </div>
@@ -84,14 +85,14 @@ else
             <div class="step-item @step1Class">
                 <div class="step-dot"><i class="bi bi-bag-check"></i></div>
                 <div class="step-label">Đặt hàng</div>
-                <div class="text-muted" style="font-size: 0.72rem;">@o.CreatedAtUtc.ToString("dd/MM HH:mm")</div>
+                <div class="text-muted" style="font-size: 0.72rem;">@VietnamTime.FormatShort(o.CreatedAtUtc)</div>
             </div>
             <div class="step-item @step2Class">
                 <div class="step-dot"><i class="bi bi-credit-card"></i></div>
                 <div class="step-label">Thanh toán</div>
                 @if (o.PaidAtUtc is not null)
                 {
-                    <div class="text-muted" style="font-size: 0.72rem;">@o.PaidAtUtc.Value.ToString("dd/MM HH:mm")</div>
+                    <div class="text-muted" style="font-size: 0.72rem;">@VietnamTime.FormatShort(o.PaidAtUtc.Value)</div>
                 }
             </div>
             <div class="step-item @step3Class">
@@ -99,7 +100,7 @@ else
                 <div class="step-label">Vận chuyển</div>
                 @if (o.ShippedAtUtc is not null)
                 {
-                    <div class="text-muted" style="font-size: 0.72rem;">@o.ShippedAtUtc.Value.ToString("dd/MM HH:mm")</div>
+                    <div class="text-muted" style="font-size: 0.72rem;">@VietnamTime.FormatShort(o.ShippedAtUtc.Value)</div>
                 }
             </div>
             <div class="step-item @step4Class">
@@ -107,7 +108,7 @@ else
                 <div class="step-label">Đã nhận</div>
                 @if (o.DeliveredAtUtc is not null)
                 {
-                    <div class="text-muted" style="font-size: 0.72rem;">@o.DeliveredAtUtc.Value.ToString("dd/MM HH:mm")</div>
+                    <div class="text-muted" style="font-size: 0.72rem;">@VietnamTime.FormatShort(o.DeliveredAtUtc.Value)</div>
                 }
             </div>
             <div class="step-item @step5Class">
@@ -115,7 +116,7 @@ else
                 <div class="step-label">Hoàn tất</div>
                 @if (o.CompletedAtUtc is not null)
                 {
-                    <div class="text-muted" style="font-size: 0.72rem;">@o.CompletedAtUtc.Value.ToString("dd/MM HH:mm")</div>
+                    <div class="text-muted" style="font-size: 0.72rem;">@VietnamTime.FormatShort(o.CompletedAtUtc.Value)</div>
                 }
             </div>
         </div>
@@ -200,7 +201,7 @@ else
                                     @(string.IsNullOrWhiteSpace(f.Comment) ? "Không có nhận xét chi tiết." : f.Comment)
                                 </div>
                                 <div class="text-muted" style="font-size: 0.75rem;">
-                                    <i class="bi bi-clock me-1"></i>@f.CreatedAtUtc.ToString("dd/MM/yyyy HH:mm")
+                                    <i class="bi bi-clock me-1"></i>@VietnamTime.Format(f.CreatedAtUtc)
                                 </div>
                             </div>
                         }
@@ -304,53 +305,95 @@ else
             </div>
         </div>
 
-        @* Mốc thời gian *@
+        @* Thao tác đơn hàng theo trạng thái & vai trò *@
         <div class="chobay-panel overflow-hidden">
             <div class="px-4 py-3 bg-white border-bottom fw-bold d-flex align-items-center gap-2">
-                <i class="bi bi-clock-history text-primary"></i>
-                <span>Lịch sử đơn hàng</span>
+                <i class="bi bi-lightning-charge text-primary"></i>
+                <span>Thao tác đơn hàng</span>
             </div>
-            <ul class="list-group list-group-flush small">
-                <li class="list-group-item px-4 py-2 d-flex justify-content-between">
-                    <span class="text-muted">Đặt hàng</span>
-                    <span class="fw-medium">@o.CreatedAtUtc.ToString("dd/MM/yyyy HH:mm")</span>
-                </li>
-                @if (o.PaidAtUtc is not null)
+            <div class="p-4 small">
+                @if (o.Status == "PendingPayment" && isBuyer)
                 {
-                    <li class="list-group-item px-4 py-2 d-flex justify-content-between">
-                        <span class="text-muted">Thanh toán</span>
-                        <span class="fw-medium">@o.PaidAtUtc.Value.ToString("dd/MM/yyyy HH:mm")</span>
-                    </li>
+                    var idemKey = Guid.NewGuid().ToString("N");
+                    <div class="alert alert-warning py-2 px-3 mb-3">
+                        <i class="bi bi-hourglass-split me-1"></i>
+                        Hạn thanh toán: <strong>@VietnamTime.Format(o.CreatedAtUtc.AddMinutes(15))</strong>
+                    </div>
+                    <form method="post" asp-page-handler="Pay" asp-route-id="@o.Id" class="mb-3">
+                        <input type="hidden" name="idempotencyKey" value="@idemKey" />
+                        <label class="form-label fw-semibold">Phương thức thanh toán</label>
+                        <div class="d-flex gap-2">
+                            <select name="method" class="form-select form-select-sm">
+                                <option value="ChobayPay">Ví ChobayPay</option>
+                                <option value="CashOnDelivery">Thanh toán khi nhận hàng (COD)</option>
+                            </select>
+                            <button type="submit" class="btn btn-sm btn-primary text-nowrap" data-disable-on-submit data-loading-text="Đang xử lý...">
+                                <i class="bi bi-credit-card me-1"></i>Thanh toán
+                            </button>
+                        </div>
+                    </form>
+                    <form method="post" asp-page-handler="Cancel" asp-route-id="@o.Id" class="pt-3 border-top">
+                        <label class="form-label fw-semibold text-danger">Huỷ đơn hàng</label>
+                        <div class="d-flex gap-2">
+                            <input type="text" name="reason" value="Đổi ý" class="form-control form-control-sm" placeholder="Lý do huỷ đơn..." required />
+                            <button type="submit" class="btn btn-sm btn-outline-danger text-nowrap">Huỷ đơn</button>
+                        </div>
+                    </form>
                 }
-                @if (o.ShippedAtUtc is not null)
+                else if (o.Status == "Paid" && isSeller)
                 {
-                    <li class="list-group-item px-4 py-2 d-flex justify-content-between">
-                        <span class="text-muted">Bàn giao vận chuyển</span>
-                        <span class="fw-medium">@o.ShippedAtUtc.Value.ToString("dd/MM/yyyy HH:mm")</span>
-                    </li>
+                    <form method="post" asp-page-handler="ShipOrder" asp-route-id="@o.Id" class="mb-3">
+                        <label class="form-label fw-semibold">Bàn giao vận chuyển</label>
+                        <div class="row g-2">
+                            <div class="col-5">
+                                <input type="text" name="carrier" value="GHN" class="form-control form-control-sm" placeholder="ĐVVC" required />
+                            </div>
+                            <div class="col-7">
+                                <input type="text" name="trackingNumber" class="form-control form-control-sm" placeholder="Mã vận đơn" required />
+                            </div>
+                            <div class="col-12">
+                                <button type="submit" class="btn btn-sm btn-primary w-100">
+                                    <i class="bi bi-send me-1"></i>Xác nhận giao hàng
+                                </button>
+                            </div>
+                        </div>
+                    </form>
+                    <form method="post" asp-page-handler="Cancel" asp-route-id="@o.Id" class="pt-3 border-top">
+                        <label class="form-label fw-semibold text-danger">Huỷ đơn &amp; hoàn kho</label>
+                        <div class="d-flex gap-2">
+                            <input type="text" name="reason" value="Hết hàng" class="form-control form-control-sm" placeholder="Lý do huỷ đơn..." required />
+                            <button type="submit" class="btn btn-sm btn-outline-danger text-nowrap">Huỷ đơn</button>
+                        </div>
+                    </form>
                 }
-                @if (o.DeliveredAtUtc is not null)
+                else if (o.Status == "Shipped" && isBuyer)
                 {
-                    <li class="list-group-item px-4 py-2 d-flex justify-content-between">
-                        <span class="text-muted">Đã nhận hàng</span>
-                        <span class="fw-medium">@o.DeliveredAtUtc.Value.ToString("dd/MM/yyyy HH:mm")</span>
-                    </li>
+                    <p class="text-muted mb-3">Khi nhận được kiện hàng và kiểm tra đúng mô tả, hãy xác nhận đã nhận hàng.</p>
+                    <form method="post" asp-page-handler="ConfirmDelivery" asp-route-id="@o.Id">
+                        <button type="submit" class="btn btn-success w-100 fw-semibold">
+                            <i class="bi bi-box2-check me-1"></i>Xác nhận đã nhận hàng
+                        </button>
+                    </form>
                 }
-                @if (o.CompletedAtUtc is not null)
+                else if (o.Status == "Delivered" && isBuyer)
                 {
-                    <li class="list-group-item px-4 py-2 d-flex justify-content-between">
-                        <span class="text-muted">Hoàn tất</span>
-                        <span class="fw-medium text-success">@o.CompletedAtUtc.Value.ToString("dd/MM/yyyy HH:mm")</span>
-                    </li>
+                    <p class="text-muted mb-3">
+                        Đơn hàng đã giao lúc <strong>@(o.DeliveredAtUtc is not null ? VietnamTime.Format(o.DeliveredAtUtc.Value) : "")</strong>. Bạn có thể bấm hoàn tất sớm hoặc hệ thống sẽ tự chốt sau 7 ngày.
+                    </p>
+                    <form method="post" asp-page-handler="Complete" asp-route-id="@o.Id">
+                        <button type="submit" class="btn btn-dark w-100 fw-semibold">
+                            <i class="bi bi-check2-all me-1"></i>Hoàn tất đơn hàng
+                        </button>
+                    </form>
                 }
-                @if (o.CancelledAtUtc is not null)
+                else
                 {
-                    <li class="list-group-item px-4 py-2 d-flex justify-content-between text-danger">
-                        <span>Đã huỷ</span>
-                        <span class="fw-medium">@o.CancelledAtUtc.Value.ToString("dd/MM/yyyy HH:mm")</span>
-                    </li>
+                    <div class="text-muted">
+                        Đơn hàng đang ở trạng thái <strong>@Chobay.Web.Pages.Orders.IndexModel.StatusLabel(o.Status)</strong>
+                        (tạo lúc @VietnamTime.Format(o.CreatedAtUtc)).
+                    </div>
                 }
-            </ul>
+            </div>
         </div>
     </div>
 </div>

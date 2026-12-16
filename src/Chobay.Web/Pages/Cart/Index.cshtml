@@ -87,6 +87,10 @@ else
                                             {
                                                 <span class="badge bg-danger-subtle text-danger border border-danger-subtle">Ngừng bán</span>
                                             }
+                                            else if (line.Quantity > line.AvailableStock)
+                                            {
+                                                <span class="badge bg-danger-subtle text-danger border border-danger-subtle">Vượt tồn kho (chỉ còn @line.AvailableStock)</span>
+                                            }
                                         </div>
                                     </div>
 
@@ -217,7 +221,7 @@ else
 
                         <button type="submit"
                                 class="btn btn-primary btn-lg w-100 fw-semibold"
-                                disabled="@(Model.Addresses.Count == 0)"
+                                disabled="@(Model.Addresses.Count == 0 || hasInvalidCartItems)"
                                 data-disable-on-submit
                                 data-loading-text="Đang tạo đơn...">
                             <i class="bi bi-check2-circle me-1"></i>Đặt hàng (@Model.Cart.Groups.Count đơn)

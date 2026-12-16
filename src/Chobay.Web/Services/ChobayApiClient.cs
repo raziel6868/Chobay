@@ -232,13 +232,17 @@ public class ChobayApiClient(HttpClient http)
     private static string BuildSalesReportUrl(DateTime? from, DateTime? to)
     {
         var qs = new List<string>();
-        if (from is not null) qs.Add($"from={Uri.EscapeDataString(from.Value.ToString("yyyy-MM-ddTHH:mm:ssZ"))}");
+        if (from is not null)
+        {
+            var fromUtc = VietnamTime.DateStartUtc(from.Value);
+            qs.Add($"from={Uri.EscapeDataString(fromUtc.ToString("yyyy-MM-ddTHH:mm:ssZ"))}");
+        }
         if (to is not null)
         {
-            var toValue = to.Value.TimeOfDay == TimeSpan.Zero
-                ? to.Value.Date.AddDays(1).AddTicks(-1)
-                : to.Value;
-            qs.Add($"to={Uri.EscapeDataString(toValue.ToString("yyyy-MM-ddTHH:mm:ssZ"))}");
+            var toUtc = to.Value.TimeOfDay == TimeSpan.Zero
+                ? VietnamTime.DateEndUtc(to.Value)
+                : VietnamTime.ToUtcFromVietnam(to.Value);
+            qs.Add($"to={Uri.EscapeDataString(toUtc.ToString("yyyy-MM-ddTHH:mm:ssZ"))}");
         }
         return qs.Count == 0 ? "api/seller/sales-report" : $"api/seller/sales-report?{string.Join("&", qs)}";
     }

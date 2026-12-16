@@ -1,4 +1,5 @@
 @page
+@using Chobay.Web.Services
 @model Chobay.Web.Pages.Seller.IndexModel
 @{
     ViewData["Title"] = "Kênh người bán";
@@ -232,21 +233,48 @@
                                     </span>
                                 </td>
                                 <td>
-                                    <div class="fw-medium @(l.IsActive ? "text-success" : "text-warning-emphasis")">
-                                        @(l.IsActive ? "Đang bán" : "Tạm ngừng") · Còn @l.Quantity
-                                    </div>
-                                    <span class="badge bg-light text-secondary border fw-normal mt-1"
-                                          style="font-size: 0.72rem;"
-                                          data-bs-toggle="tooltip"
-                                          title="Giá trị lưu trữ: âm = tạm ngừng">
-                                        Mã kho: @l.RawStock
-                                    </span>
+                                    @if (!l.IsActive)
+                                    {
+                                        <span class="fw-medium text-warning-emphasis">Tạm ngừng · Còn @l.Quantity</span>
+                                    }
+                                    else if (l.Quantity > 0)
+                                    {
+                                        <span class="fw-medium text-success">Đang bán · Còn @l.Quantity</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="fw-medium text-danger">Hết hàng</span>
+                                    }
                                 </td>
                                 <td class="text-end">
+                                    @{
+                                        var nextScheduled = l.PriceHistory
+                                            .Where(p => p.EffectiveFromUtc > DateTime.UtcNow)
+                                            .OrderBy(p => p.EffectiveFromUtc)
+                                            .FirstOrDefault();
+                                    }
                                     <div class="fw-bold text-dark">@((l.CurrentPrice ?? 0m).ToString("N0")) đ</div>
                                     @if (l.PreviousPrice is not null)
                                     {
                                         <div class="text-muted text-decoration-line-through" style="font-size: 0.78rem;">@l.PreviousPrice.Value.ToString("N0") đ</div>
+                                    }
+                                    @if (nextScheduled is not null)
+                                    {
+                                        <div class="text-info-emphasis mt-1" style="font-size: 0.72rem;">
+                                            <i class="bi bi-clock-history me-1"></i>Hẹn giá: @nextScheduled.Price.ToString("N0") đ (@VietnamTime.Format(nextScheduled.EffectiveFromUtc))
+                                        </div>
+                                    }
+                                    @if (l.PriceHistory.Count > 1)
+                                    {
+                                        <details class="mt-1 text-start" style="font-size: 0.72rem;">
+                                            <summary class="text-muted" style="cursor: pointer;">Lịch sử giá (@l.PriceHistory.Count)</summary>
+                                            <ul class="list-unstyled mb-0 mt-1 text-muted">
+                                                @foreach (var ph in l.PriceHistory.OrderByDescending(x => x.EffectiveFromUtc))
+                                                {
+                                                    <li>@VietnamTime.Format(ph.EffectiveFromUtc): <strong>@ph.Price.ToString("N0") đ</strong></li>
+                                                }
+                                            </ul>
+                                        </details>
                                     }
                                 </td>
                                 <td>
@@ -366,7 +394,7 @@ else if (Model.Tab == "orders")
                             <span class="fw-bold">Đơn #@o.Id</span>
                             <span class="text-muted">·</span>
                             <span class="small"><i class="bi bi-person me-1 text-muted"></i>@o.BuyerName</span>
-                            <span class="text-muted small ms-1"><i class="bi bi-clock me-1"></i>@o.CreatedAtUtc.ToString("dd/MM/yyyy HH:mm")</span>
+                            <span class="text-muted small ms-1"><i class="bi bi-clock me-1"></i>@VietnamTime.Format(o.CreatedAtUtc)</span>
                         </div>
                         <span class="badge rounded-pill @Chobay.Web.Pages.Seller.IndexModel.OrderStatusBadge(o.Status)">
                             @Chobay.Web.Pages.Seller.IndexModel.OrderStatusLabel(o.Status)
@@ -533,7 +561,7 @@ else
                         {
                             <tr>
                                 <td><a asp-page="/Orders/Detail" asp-route-id="@r.OrderId" class="fw-semibold text-decoration-none">#@r.OrderId</a></td>
-                                <td>@r.CreatedAtUtc.ToString("dd/MM/yyyy HH:mm")</td>
+                                <td>@VietnamTime.Format(r.CreatedAtUtc)</td>
                                 <td>
                                     <span class="badge rounded-pill @Chobay.Web.Pages.Seller.IndexModel.OrderStatusBadge(r.Status)">
                                         @Chobay.Web.Pages.Seller.IndexModel.OrderStatusLabel(r.Status)

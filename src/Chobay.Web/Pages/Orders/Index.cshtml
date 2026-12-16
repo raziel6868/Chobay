@@ -1,4 +1,5 @@
 @page
+@using Chobay.Web.Services
 @model Chobay.Web.Pages.Orders.IndexModel
 @{
     ViewData["Title"] = "Đơn hàng đã mua";
@@ -46,7 +47,7 @@ else
                         <span class="text-muted">·</span>
                         <span class="text-dark fw-medium"><i class="bi bi-shop text-primary me-1"></i>@o.SellerName</span>
                         <span class="text-muted">·</span>
-                        <span class="text-muted"><i class="bi bi-calendar3 me-1"></i>@o.CreatedAtUtc.ToString("dd/MM/yyyy HH:mm")</span>
+                        <span class="text-muted"><i class="bi bi-calendar3 me-1"></i>@VietnamTime.Format(o.CreatedAtUtc)</span>
                     </div>
                     <span class="badge rounded-pill px-3 py-2 @Chobay.Web.Pages.Orders.IndexModel.StatusBadge(o.Status)">
                         <i class="bi @Chobay.Web.Pages.Orders.IndexModel.StatusIcon(o.Status) me-1"></i>@Chobay.Web.Pages.Orders.IndexModel.StatusLabel(o.Status)
@@ -54,6 +55,13 @@ else
                 </div>
 
                 <div class="p-3">
+                    @if (o.Status == "PendingPayment")
+                    {
+                        <div class="small text-warning-emphasis bg-warning-subtle border border-warning-subtle rounded-3 px-3 py-2 mb-3 d-inline-flex align-items-center gap-2">
+                            <i class="bi bi-hourglass-split"></i>
+                            <span>Hạn thanh toán: <strong>@VietnamTime.Format(o.CreatedAtUtc.AddMinutes(15))</strong></span>
+                        </div>
+                    }
                     <div class="d-flex flex-column gap-2 mb-3">
                         @foreach (var item in o.Items)
                         {

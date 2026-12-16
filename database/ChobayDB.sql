@@ -1,12 +1,11 @@
 ﻿-- ============================================================================
 -- Chobay - Script tạo cơ sở dữ liệu theo mô hình DB-First (SQL Server T-SQL)
--- Khớp 100% với ChobayDbContext và migration InitialCreate.
+-- Khớp 100% với ChobayDbContext và các entity trong Chobay.Domain.
 --
 -- Lưu ý dữ liệu mẫu:
---   Script này CHỈ tạo database, 11 bảng, các ràng buộc và index.
---   KHÔNG cần insert dữ liệu mẫu bằng SQL vì khi chạy Chobay.Api ở môi trường
---   Development, DbSeeder.SeedIfEmptyAsync sẽ tự seed dữ liệu mẫu nếu bảng
---   Users đang trống (đảm bảo giữ đúng password hash PBKDF2 của ASP.NET Core Identity).
+--   Script này tạo database ChobayDB, 11 bảng, các ràng buộc và index.
+--   Sau khi chạy xong, chạy tiếp database/ChobayDB_Seed.sql để nạp dữ liệu mẫu
+--   (idempotent, password hash PBKDF2 chuẩn ASP.NET Core Identity).
 -- ============================================================================
 
 IF DB_ID(N'ChobayDB') IS NULL

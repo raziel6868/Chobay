@@ -93,9 +93,17 @@ public class CartService(
             throw new DomainException("stock.not_active", "Sản phẩm hiện không thể mua");
 
         var existing = await cart.FindItemAsync(buyerId, req.ListingId);
-        var newQty = (existing?.Quantity ?? 0) + req.Quantity;
+        var currentInCart = existing?.Quantity ?? 0;
+        var newQty = currentInCart + req.Quantity;
         if (newQty > listing.Stock.Quantity)
-            throw new DomainException("stock.insufficient", "Số lượng trong giỏ vượt quá tồn kho hiện có");
+        {
+            var msg = currentInCart >= listing.Stock.Quantity
+                ? $"Bạn đã thêm tối đa số lượng hiện có ({listing.Stock.Quantity} sản phẩm) vào giỏ hàng."
+                : currentInCart > 0
+                    ? $"Trong giỏ đã có {currentInCart} sản phẩm; bạn chỉ có thể thêm tối đa {listing.Stock.Quantity - currentInCart} sản phẩm nữa (tồn kho hiện còn {listing.Stock.Quantity})."
+                    : $"Số lượng yêu cầu vượt quá tồn kho hiện có ({listing.Stock.Quantity} sản phẩm).";
+            throw new DomainException("stock.insufficient", msg);
+        }
 
         if (existing is null)
         {

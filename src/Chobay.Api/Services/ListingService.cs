@@ -138,6 +138,14 @@ public class ListingService(
         var categoryName = await categories.GetNameByIdAsync(listing.CategoryId) ?? "";
 
         var now = clock.GetUtcNow().UtcDateTime;
+        var isOwnerOrMod = callerId == listing.SellerId || canModerate;
+        var visiblePrices = (isOwnerOrMod
+                ? listing.Prices
+                : listing.Prices.Where(p => p.EffectiveFromUtc <= now))
+            .OrderByDescending(p => p.EffectiveFromUtc)
+            .Select(p => new ListingPriceDto(p.Price, p.EffectiveFromUtc))
+            .ToList();
+
         return new ListingDetailDto(
             listing.Id,
             listing.Title,
@@ -155,7 +163,7 @@ public class ListingService(
             listing.IsPurchasable,
             listing.ShippingFee,
             listing.Images.OrderBy(i => i.SortOrder).Select(i => new ListingImageDto(i.Id, i.Url, i.SortOrder)).ToList(),
-            listing.Prices.OrderByDescending(p => p.EffectiveFromUtc).Select(p => new ListingPriceDto(p.Price, p.EffectiveFromUtc)).ToList());
+            visiblePrices);
     }
 
     public async Task<List<SellerListingDto>> GetSellerListingsAsync(int sellerId)

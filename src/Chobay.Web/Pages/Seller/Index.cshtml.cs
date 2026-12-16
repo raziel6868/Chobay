@@ -106,7 +106,7 @@ public class IndexModel(ChobayApiClient api) : PageModel
         Tab = "listings";
         DateTime? when = effectiveFromUtc is null
             ? null
-            : DateTime.SpecifyKind(effectiveFromUtc.Value, DateTimeKind.Local).ToUniversalTime();
+            : VietnamTime.ToUtcFromVietnam(effectiveFromUtc.Value);
 
         var res = await api.ChangeListingPriceAsync(id, price, when);
         if (!res.Ok)

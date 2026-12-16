@@ -1,4 +1,5 @@
 @page
+@using Chobay.Web.Services
 @model Chobay.Web.Pages.Admin.IndexModel
 @{
     ViewData["Title"] = "Trung tâm quản trị";
@@ -13,9 +14,6 @@
                     <i class="bi bi-shield-check text-primary"></i>
                     <span>Trung tâm quản trị</span>
                 </h1>
-                <span class="badge bg-light text-secondary border fw-normal" style="font-size: 0.75rem;">
-                    Mã quyền: @Model.PermissionMask (@Model.BinaryMask)
-                </span>
             </div>
             <p class="small text-muted mb-0">
                 Vai trò hiện tại: <strong class="text-dark">@Model.RoleTitle</strong>
@@ -161,7 +159,7 @@
                                 @if (u.AdminPermissions > 0)
                                 {
                                     <span class="badge bg-primary-subtle text-primary border border-primary-subtle">
-                                        Quản trị · Mã @u.AdminPermissions
+                                        @Chobay.Web.Pages.Admin.IndexModel.AdminRoleLabel(u.AdminPermissions)
                                     </span>
                                 }
                                 else
@@ -243,15 +241,18 @@
                                 </span>
                             </td>
                             <td>
-                                <span class="@(l.IsActive ? "text-success fw-medium" : "text-warning-emphasis fw-medium")">
-                                    @(l.IsActive ? "Đang bán" : "Tạm ngừng") · Còn @l.Quantity
-                                </span>
-                                <span class="badge bg-light text-secondary border fw-normal ms-1"
-                                      style="font-size: 0.7rem;"
-                                      data-bs-toggle="tooltip"
-                                      title="Giá trị lưu trữ: âm = tạm ngừng">
-                                    Mã kho: @l.RawStock
-                                </span>
+                                @if (!l.IsActive)
+                                {
+                                    <span class="text-warning-emphasis fw-medium">Tạm ngừng · Còn @l.Quantity</span>
+                                }
+                                else if (l.Quantity > 0)
+                                {
+                                    <span class="text-success fw-medium">Đang bán · Còn @l.Quantity</span>
+                                }
+                                else
+                                {
+                                    <span class="text-danger fw-medium">Hết hàng</span>
+                                }
                             </td>
                             <td class="text-end fw-semibold">@((l.CurrentPrice ?? 0m).ToString("N0")) đ</td>
                             <td class="text-end">
@@ -311,7 +312,7 @@
                                 </span>
                             </td>
                             <td class="text-end fw-semibold">@o.Total.ToString("N0") đ</td>
-                            <td>@o.CreatedAtUtc.ToString("dd/MM/yyyy HH:mm")</td>
+                            <td>@VietnamTime.Format(o.CreatedAtUtc)</td>
                             <td class="text-end">
                                 <a class="btn btn-sm btn-outline-secondary" asp-page="/Orders/Detail" asp-route-id="@o.Id">
                                     <i class="bi bi-eye me-1"></i>Xem

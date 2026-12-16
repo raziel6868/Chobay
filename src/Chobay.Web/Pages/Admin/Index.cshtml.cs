@@ -19,23 +19,16 @@ public class IndexModel(ChobayApiClient api) : PageModel
     public bool HasManageUsers      => (PermissionMask & PermManageUsers) == PermManageUsers;
     public bool HasViewAllOrders    => (PermissionMask & PermViewAllOrders) == PermViewAllOrders;
 
-    public string BinaryMask
-    {
-        get
-        {
-            var raw = Convert.ToString(PermissionMask, 2).PadLeft(8, '0');
-            return raw.Length == 8 ? $"{raw[..4]} {raw[4..]}" : raw;
-        }
-    }
+    public string RoleTitle => AdminRoleLabel(PermissionMask);
 
-    public string RoleTitle => PermissionMask switch
+    public static string AdminRoleLabel(int perm) => perm switch
     {
-        0 => "Chưa cấp quyền quản trị",
-        127 => "Quản trị viên hệ thống (Toàn quyền)",
-        _ when HasManageUsers && HasModerateListings && HasViewAllOrders => "Quản trị vận hành",
-        _ when HasModerateListings => "Kiểm duyệt viên",
-        _ when (PermissionMask & 16) != 0 => "Hỗ trợ & Khiếu nại",
-        _ when HasViewDashboard => "Giám sát viên",
+        0 => "Thành viên",
+        127 => "Quản trị toàn quyền",
+        _ when (perm & PermManageUsers) != 0 && (perm & PermModerateListings) != 0 && (perm & PermViewAllOrders) != 0 => "Quản trị vận hành",
+        _ when (perm & PermModerateListings) != 0 => "Kiểm duyệt viên",
+        _ when (perm & 16) != 0 => "Hỗ trợ & Khiếu nại",
+        _ when (perm & PermViewDashboard) != 0 => "Giám sát viên",
         _ => "Nhân sự quản trị",
     };
 

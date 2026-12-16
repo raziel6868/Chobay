@@ -1,9 +1,11 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Chobay.Api.Data;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -32,8 +34,44 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         using var scope = Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ChobayDbContext>();
         await db.Database.EnsureDeletedAsync();
-        await db.Database.MigrateAsync();
+        await ApplyDbFirstSchemaAsync(db.Database.GetConnectionString()!);
         await DbSeeder.SeedAsync(db, DateTime.UtcNow);
+    }
+
+    private static async Task ApplyDbFirstSchemaAsync(string connectionString)
+    {
+        var sqlPath = FindDatabaseScriptPath("ChobayDB.sql");
+        var sql = await File.ReadAllTextAsync(sqlPath, System.Text.Encoding.UTF8);
+        sql = sql.Replace("N'ChobayDB'", "N'ChobayDB_Test'")
+                 .Replace("[ChobayDB]", "[ChobayDB_Test]");
+
+        var batches = Regex.Split(sql, @"^\s*GO\s*;?\s*$", RegexOptions.Multiline | RegexOptions.IgnoreCase);
+        var csb = new SqlConnectionStringBuilder(connectionString) { InitialCatalog = "master" };
+
+        await using var conn = new SqlConnection(csb.ConnectionString);
+        await conn.OpenAsync();
+        foreach (var batch in batches)
+        {
+            var trimmed = batch.Trim();
+            if (string.IsNullOrWhiteSpace(trimmed)) continue;
+
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = trimmed;
+            await cmd.ExecuteNonQueryAsync();
+        }
+    }
+
+    private static string FindDatabaseScriptPath(string fileName)
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null)
+        {
+            var candidate = Path.Combine(dir.FullName, "database", fileName);
+            if (File.Exists(candidate)) return candidate;
+            dir = dir.Parent;
+        }
+
+        throw new FileNotFoundException($"Không tìm thấy script DB-First '{fileName}' trong thư mục database/.");
     }
 
     Task IAsyncLifetime.DisposeAsync() => base.DisposeAsync().AsTask();
