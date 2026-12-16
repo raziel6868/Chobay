@@ -117,7 +117,6 @@ app.UseStatusCodePages();
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi(); // /openapi/v1.json
-    await DbSeeder.SeedIfEmptyAsync(app.Services);
 }
 
 app.UseHttpsRedirection();

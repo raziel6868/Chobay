@@ -1,5 +1,6 @@
 ﻿@using System.Security.Claims
 @using Chobay.Web.Services
+@inject ChobayApiClient ApiClient
 @{
     var signedIn = User.Identity?.IsAuthenticated == true;
     var perm = int.TryParse(User.FindFirstValue(WebClaims.Permissions), out var p) ? p : 0;
@@ -12,15 +13,41 @@
     var activeCat = Context.Request.Query["CategoryId"].ToString();
     var isListingsPage = Context.Request.Path.StartsWithSegments("/Listings", StringComparison.OrdinalIgnoreCase);
 
-    var navCategories = new (int Id, string Name, string Icon)[]
+    List<CategoryDto> categories = [];
+    try
     {
-        (1, "Điện thoại & Phụ kiện", "bi-phone"),
-        (2, "Máy tính", "bi-laptop"),
-        (3, "Sách", "bi-book"),
-        (4, "Thời trang", "bi-handbag"),
-        (5, "Đồ gia dụng", "bi-house-heart"),
-        (6, "Đồ sưu tầm", "bi-gem"),
-    };
+        var catRes = await ApiClient.GetCategoriesAsync();
+        if (catRes.Ok && catRes.Data is not null)
+        {
+            categories = catRes.Data;
+        }
+    }
+    catch
+    {
+        // Giữ layout hoạt động bình thường nếu API chưa sẵn sàng
+    }
+}
+@functions {
+    static string CategoryIcon(CategoryDto cat)
+    {
+        var name = cat.Name.ToLowerInvariant();
+        if (name.Contains("điện thoại") || name.Contains("phụ kiện")) return "bi-phone";
+        if (name.Contains("máy tính") || name.Contains("laptop")) return "bi-laptop";
+        if (name.Contains("sách")) return "bi-book";
+        if (name.Contains("thời trang")) return "bi-handbag";
+        if (name.Contains("gia dụng")) return "bi-house-heart";
+        if (name.Contains("sưu tầm")) return "bi-gem";
+        return cat.Id switch
+        {
+            1 => "bi-phone",
+            2 => "bi-laptop",
+            3 => "bi-book",
+            4 => "bi-handbag",
+            5 => "bi-house-heart",
+            6 => "bi-gem",
+            _ => "bi-tag"
+        };
+    }
 }
 <!DOCTYPE html>
 <html lang="vi">
@@ -133,12 +160,12 @@
                     <i class="bi bi-grid"></i>
                     <span>Tất cả sản phẩm</span>
                 </a>
-                @foreach (var cat in navCategories)
+                @foreach (var cat in categories)
                 {
                     <a class="cat-bar-link @(activeCat == cat.Id.ToString() ? "active" : "")"
                        asp-page="/Listings/Index"
                        asp-route-CategoryId="@cat.Id">
-                        <i class="bi @cat.Icon"></i>
+                        <i class="bi @CategoryIcon(cat)"></i>
                         <span>@cat.Name</span>
                     </a>
                 }
@@ -183,9 +210,10 @@
                     <h6 class="fw-bold text-dark small text-uppercase mb-3">Mua sắm</h6>
                     <ul class="list-unstyled small d-flex flex-column gap-2 mb-0">
                         <li><a asp-page="/Listings/Index">Tất cả sản phẩm</a></li>
-                        <li><a asp-page="/Listings/Index" asp-route-CategoryId="1">Điện thoại &amp; Phụ kiện</a></li>
-                        <li><a asp-page="/Listings/Index" asp-route-CategoryId="2">Máy tính</a></li>
-                        <li><a asp-page="/Listings/Index" asp-route-CategoryId="5">Đồ gia dụng</a></li>
+                        @foreach (var cat in categories.Take(3))
+                        {
+                            <li><a asp-page="/Listings/Index" asp-route-CategoryId="@cat.Id">@cat.Name</a></li>
+                        }
                         <li><a asp-page="/Cart/Index">Giỏ hàng của tôi</a></li>
                     </ul>
                 </div>

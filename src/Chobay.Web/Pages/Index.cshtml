@@ -5,18 +5,6 @@
 @{
     ViewData["Title"] = "Trang chủ";
     var isSeller = User.FindFirstValue(WebClaims.SellerVerified) == "true";
-
-    var displayCategories = Model.Categories.Count > 0
-        ? Model.Categories
-        : new List<CategoryDto>
-        {
-            new(1, "Điện thoại & Phụ kiện"),
-            new(2, "Máy tính"),
-            new(3, "Sách"),
-            new(4, "Thời trang"),
-            new(5, "Đồ gia dụng"),
-            new(6, "Đồ sưu tầm"),
-        };
 }
 
 @functions {
@@ -96,31 +84,34 @@
     </div>
 </section>
 
-<section class="mb-5">
-    <div class="d-flex justify-content-between align-items-center mb-3">
-        <div>
-            <h2 class="h4 fw-bold mb-0">Danh mục nổi bật</h2>
-            <p class="small text-muted mb-0">Chọn nhanh nhóm hàng bạn đang quan tâm</p>
-        </div>
-        <a asp-page="/Listings/Index" class="small fw-semibold text-decoration-none">
-            Tất cả danh mục <i class="bi bi-arrow-right"></i>
-        </a>
-    </div>
-
-    <div class="row row-cols-2 row-cols-sm-3 row-cols-lg-6 g-3">
-        @foreach (var cat in displayCategories.Take(6))
-        {
-            <div class="col">
-                <a class="category-pill h-100" asp-page="/Listings/Index" asp-route-CategoryId="@cat.Id">
-                    <span class="category-pill-icon">
-                        <i class="bi @CategoryIcon(cat.Id)"></i>
-                    </span>
-                    <span>@cat.Name</span>
-                </a>
+@if (Model.Categories.Count > 0)
+{
+    <section class="mb-5">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <div>
+                <h2 class="h4 fw-bold mb-0">Danh mục nổi bật</h2>
+                <p class="small text-muted mb-0">Chọn nhanh nhóm hàng bạn đang quan tâm</p>
             </div>
-        }
-    </div>
-</section>
+            <a asp-page="/Listings/Index" class="small fw-semibold text-decoration-none">
+                Tất cả danh mục <i class="bi bi-arrow-right"></i>
+            </a>
+        </div>
+
+        <div class="row row-cols-2 row-cols-sm-3 row-cols-lg-6 g-3">
+            @foreach (var cat in Model.Categories.Take(6))
+            {
+                <div class="col">
+                    <a class="category-pill h-100" asp-page="/Listings/Index" asp-route-CategoryId="@cat.Id">
+                        <span class="category-pill-icon">
+                            <i class="bi @CategoryIcon(cat.Id)"></i>
+                        </span>
+                        <span>@cat.Name</span>
+                    </a>
+                </div>
+            }
+        </div>
+    </section>
+}
 
 <section class="mb-5">
     <div class="d-flex justify-content-between align-items-center mb-3">
