@@ -1,3 +1,5 @@
+using Chobay.Domain.Common;
+
 namespace Chobay.Domain.Admin;
 
 // ============================================================================
@@ -35,28 +37,40 @@ public static class Permissions
     /// Quy ước: required = None luôn trả về true.
     /// </summary>
     public static bool HasAll(AdminPermission granted, AdminPermission required)
-        => throw new NotImplementedException("BR-ADM-01: Người 3 implement");
+        => (granted & required) == required;
 
     /// <summary>true nếu có ÍT NHẤT MỘT bit chung. required = None trả về false.</summary>
     public static bool HasAny(AdminPermission granted, AdminPermission required)
-        => throw new NotImplementedException("BR-ADM-01: Người 3 implement");
+        => (granted & required) != AdminPermission.None;
 
     /// <summary>Cấp thêm quyền (bật bit). Cấp lại quyền đã có thì không đổi gì.</summary>
     public static AdminPermission Grant(AdminPermission granted, AdminPermission permission)
-        => throw new NotImplementedException("BR-ADM-01: Người 3 implement");
+        => granted | permission;
 
     /// <summary>Thu hồi quyền (tắt bit). Thu hồi quyền chưa có thì không đổi gì.</summary>
     public static AdminPermission Revoke(AdminPermission granted, AdminPermission permission)
-        => throw new NotImplementedException("BR-ADM-01: Người 3 implement");
+        => granted & ~permission;
 
     /// <summary>Giá trị hợp lệ khi KHÔNG có bit nào nằm ngoài <see cref="All"/> (vd 128, -1 là không hợp lệ).</summary>
     public static bool IsValid(AdminPermission value)
-        => throw new NotImplementedException("BR-ADM-01: Người 3 implement");
+        => ((int)value & ~(int)All) == 0;
 
     /// <summary>
     /// Tách giá trị thành danh sách quyền đơn, theo thứ tự bit tăng dần.
     /// Vd 25 → [ViewDashboard, ViewAllOrders, ResolveDisputes]. Ném DomainException "permission.invalid" nếu !IsValid.
     /// </summary>
     public static IReadOnlyList<AdminPermission> Decompose(AdminPermission value)
-        => throw new NotImplementedException("BR-ADM-01: Người 3 implement");
+    {
+        if (!IsValid(value))
+            throw new DomainException("permission.invalid", "Giá trị bitmask quyền không hợp lệ");
+
+        var list = new List<AdminPermission>();
+        for (var bit = 1; bit <= (int)All; bit <<= 1)
+        {
+            var flag = (AdminPermission)bit;
+            if ((value & flag) == flag)
+                list.Add(flag);
+        }
+        return list;
+    }
 }
