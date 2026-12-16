@@ -1,8 +1,257 @@
 @page
+@model Chobay.Web.Pages.Cart.IndexModel
 @{
     ViewData["Title"] = "Giỏ hàng";
-    ViewData["Owner"] = "Người 2 – Giỏ → Đơn → Thanh toán";
-    ViewData["Brs"] = "BR-CHK-01 (giỏ trên server), BR-CHK-02 (checkout tách đơn theo seller)";
-    ViewData["Hint"] = "Hiển thị giỏ NHÓM THEO NGƯỜI BÁN, mỗi nhóm có tạm tính + phí ship (cao nhất trong nhóm) + tổng.";
 }
-<partial name="_UnderConstruction" />
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div>
+        <h1 class="h3 fw-bold mb-1">Giỏ hàng của bạn</h1>
+        <p class="small text-muted mb-0">Sản phẩm được gom theo từng người bán để tối ưu phí giao hàng khi mua nhiều món cùng shop.</p>
+    </div>
+    <a class="btn btn-outline-primary btn-sm" asp-page="/Listings/Index">
+        <i class="bi bi-arrow-left me-1"></i>Tiếp tục mua sắm
+    </a>
+</div>
+
+@if (Model.Error is not null)
+{
+    <div class="alert alert-danger d-flex align-items-center gap-2">
+        <i class="bi bi-exclamation-triangle-fill"></i>
+        <span>@Model.Error</span>
+    </div>
+}
+
+@if (Model.Cart.Groups.Count == 0)
+{
+    <div class="chobay-panel text-center py-5 px-3">
+        <div class="text-muted mb-3"><i class="bi bi-cart-x display-4"></i></div>
+        <h2 class="h5 fw-bold mb-2">Giỏ hàng của bạn đang trống</h2>
+        <p class="small text-muted mb-4">Hãy dạo một vòng Chobay để tìm những món đồ ưng ý nhé.</p>
+        <a class="btn btn-primary px-4" asp-page="/Listings/Index">
+            <i class="bi bi-bag-heart me-1"></i>Khám phá sản phẩm
+        </a>
+    </div>
+}
+else
+{
+    <div class="row g-4">
+        @* Danh sách nhóm theo người bán *@
+        <div class="col-lg-8">
+            @foreach (var group in Model.Cart.Groups)
+            {
+                <div class="chobay-panel mb-3 overflow-hidden">
+                    <div class="px-3 py-2 bg-light border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
+                        <div class="fw-semibold d-flex align-items-center gap-2">
+                            <i class="bi bi-shop text-primary"></i>
+                            <span>@group.SellerName</span>
+                        </div>
+                        <span class="badge rounded-pill bg-white text-dark border small fw-normal">
+                            <i class="bi bi-truck text-primary me-1"></i>
+                            @(group.ShippingFee == 0 ? "Miễn phí vận chuyển" : $"Phí giao hàng: {group.ShippingFee:N0} đ")
+                        </span>
+                    </div>
+
+                    <div class="divide-y">
+                        @foreach (var line in group.Items)
+                        {
+                            <div class="p-3 border-bottom">
+                                <div class="row g-3 align-items-center">
+                                    <div class="col-auto">
+                                        @if (!string.IsNullOrWhiteSpace(line.ThumbnailUrl))
+                                        {
+                                            <img src="@line.ThumbnailUrl" alt="@line.Title" class="rounded-3 border" style="width: 68px; height: 68px; object-fit: cover; background: #f8fafc;" />
+                                        }
+                                        else
+                                        {
+                                            <div class="rounded-3 border bg-light d-flex align-items-center justify-content-center text-secondary" style="width: 68px; height: 68px;">
+                                                <i class="bi bi-bag fs-4"></i>
+                                            </div>
+                                        }
+                                    </div>
+
+                                    <div class="col">
+                                        <a asp-page="/Listings/Detail" asp-route-id="@line.ListingId" class="text-decoration-none text-dark fw-semibold d-inline-block mb-1">
+                                            @line.Title
+                                        </a>
+                                        <div class="small text-muted d-flex flex-wrap gap-2 align-items-center">
+                                            <span>Đơn giá: <strong class="text-dark">@line.UnitPrice.ToString("N0") đ</strong></span>
+                                            <span>·</span>
+                                            <span>Ship món: @(line.ShippingFee == 0 ? "Miễn phí" : $"{line.ShippingFee:N0} đ")</span>
+                                            <span>·</span>
+                                            <span>Còn @line.AvailableStock sản phẩm</span>
+                                            @if (!line.IsPurchasable)
+                                            {
+                                                <span class="badge bg-danger-subtle text-danger border border-danger-subtle">Ngừng bán</span>
+                                            }
+                                        </div>
+                                    </div>
+
+                                    <div class="col-12 col-md-auto d-flex flex-wrap align-items-center justify-content-between justify-content-md-end gap-3">
+                                        <form method="post" asp-page-handler="UpdateQty" class="d-flex align-items-center gap-1">
+                                            <input type="hidden" name="listingId" value="@line.ListingId" />
+                                            <input type="number"
+                                                   name="quantity"
+                                                   value="@line.Quantity"
+                                                   min="1"
+                                                   max="@Math.Max(1, line.AvailableStock)"
+                                                   class="form-control form-control-sm text-center"
+                                                   style="width: 72px;"
+                                                   aria-label="Số lượng @line.Title" />
+                                            <button class="btn btn-sm btn-outline-secondary" type="submit" title="Cập nhật số lượng">
+                                                Cập nhật
+                                            </button>
+                                        </form>
+
+                                        <div class="text-end" style="min-width: 105px;">
+                                            <div class="fw-bold text-primary">@line.LineTotal.ToString("N0") đ</div>
+                                        </div>
+
+                                        <form method="post" asp-page-handler="Remove">
+                                            <input type="hidden" name="listingId" value="@line.ListingId" />
+                                            <button class="btn btn-sm btn-outline-danger" type="submit" title="Xoá khỏi giỏ hàng" aria-label="Xoá @line.Title">
+                                                <i class="bi bi-trash"></i>
+                                            </button>
+                                        </form>
+                                    </div>
+                                </div>
+                            </div>
+                        }
+                    </div>
+
+                    <div class="p-3 bg-light small">
+                        <div class="d-flex justify-content-between mb-1">
+                            <span class="text-muted">Tạm tính</span>
+                            <span class="fw-semibold">@group.Subtotal.ToString("N0") đ</span>
+                        </div>
+                        <div class="d-flex justify-content-between mb-2">
+                            <span class="text-muted">Phí vận chuyển (tối ưu cho đơn gộp cùng shop)</span>
+                            <span>@(group.ShippingFee == 0 ? "Miễn phí" : $"{group.ShippingFee:N0} đ")</span>
+                        </div>
+                        <div class="d-flex justify-content-between pt-2 border-top align-items-center">
+                            <span class="fw-bold text-dark">Tổng đơn shop này</span>
+                            <span class="fw-bold text-primary fs-6">@group.Total.ToString("N0") đ</span>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+
+        @* Cột phải: Chọn địa chỉ & Đặt hàng *@
+        <div class="col-lg-4">
+            <div class="sticky-summary">
+                <div class="chobay-panel p-4 mb-3">
+                    <h2 class="h6 fw-bold pb-2 mb-3 border-bottom">
+                        <i class="bi bi-bag-check text-primary me-2"></i>Tóm tắt đặt hàng
+                    </h2>
+
+                    <div class="small mb-3">
+                        <div class="d-flex justify-content-between mb-2">
+                            <span class="text-muted">Tổng sản phẩm</span>
+                            <strong>@Model.Cart.TotalItems sản phẩm</strong>
+                        </div>
+                        <div class="d-flex justify-content-between mb-2">
+                            <span class="text-muted">Số đơn hàng sẽ tạo</span>
+                            <strong>@Model.Cart.Groups.Count đơn</strong>
+                        </div>
+                        <div class="d-flex justify-content-between align-items-center pt-2 border-top">
+                            <span class="fw-semibold">Tổng thanh toán</span>
+                            <strong class="text-primary fs-4">@Model.Cart.GrandTotal.ToString("N0") đ</strong>
+                        </div>
+                    </div>
+
+                    <form method="post" asp-page-handler="Checkout">
+                        <div class="mb-3">
+                            <label class="form-label small fw-semibold d-flex align-items-center gap-1">
+                                <i class="bi bi-geo-alt text-primary"></i>
+                                <span>Địa chỉ giao hàng</span>
+                            </label>
+
+                            @if (Model.Addresses.Count == 0)
+                            {
+                                <div class="alert alert-warning small mb-0">
+                                    <i class="bi bi-info-circle me-1"></i>Bạn chưa có địa chỉ giao hàng. Vui lòng thêm địa chỉ ở bên dưới trước khi đặt hàng.
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="d-flex flex-column gap-2">
+                                    @foreach (var addr in Model.Addresses)
+                                    {
+                                        var isChecked = Model.SelectedAddressId == addr.Id;
+                                        <label class="border rounded-3 p-2 small d-flex align-items-start gap-2 @(isChecked ? "border-primary bg-primary-soft" : "bg-white")"
+                                               for="addr-@addr.Id"
+                                               style="cursor: pointer;">
+                                            <input class="form-check-input mt-1 flex-shrink-0"
+                                                   type="radio"
+                                                   name="SelectedAddressId"
+                                                   value="@addr.Id"
+                                                   id="addr-@addr.Id"
+                                                   checked="@isChecked" />
+                                            <span class="flex-grow-1">
+                                                <span class="d-flex justify-content-between align-items-center gap-1">
+                                                    <strong class="text-dark">@addr.FullName · @addr.Phone</strong>
+                                                    @if (addr.IsDefault)
+                                                    {
+                                                        <span class="badge bg-primary-soft border border-primary-subtle">Mặc định</span>
+                                                    }
+                                                </span>
+                                                <span class="text-muted d-block mt-1">@addr.Line, @addr.City</span>
+                                            </span>
+                                        </label>
+                                    }
+                                </div>
+                            }
+                        </div>
+
+                        <button type="submit"
+                                class="btn btn-primary btn-lg w-100 fw-semibold"
+                                disabled="@(Model.Addresses.Count == 0)"
+                                data-disable-on-submit
+                                data-loading-text="Đang tạo đơn...">
+                            <i class="bi bi-check2-circle me-1"></i>Đặt hàng (@Model.Cart.Groups.Count đơn)
+                        </button>
+                    </form>
+                </div>
+
+                @* Khối thêm địa chỉ giao hàng mới thu gọn *@
+                <div class="chobay-panel overflow-hidden">
+                    <button class="btn btn-link text-decoration-none text-dark fw-semibold w-100 text-start d-flex justify-content-between align-items-center p-3 small"
+                            type="button"
+                            data-bs-toggle="collapse"
+                            data-bs-target="#newAddressCollapse"
+                            aria-expanded="@(Model.Addresses.Count == 0 ? "true" : "false")">
+                        <span><i class="bi bi-plus-circle text-primary me-2"></i>Thêm địa chỉ giao hàng mới</span>
+                        <i class="bi bi-chevron-down"></i>
+                    </button>
+
+                    <div id="newAddressCollapse" class="collapse @(Model.Addresses.Count == 0 ? "show" : "")">
+                        <div class="p-3 pt-0 border-top">
+                            <form method="post" asp-page-handler="AddAddress" class="pt-3">
+                                <div class="mb-2">
+                                    <label asp-for="NewAddress.FullName" class="form-label small text-muted mb-1">Họ tên người nhận</label>
+                                    <input asp-for="NewAddress.FullName" class="form-control form-control-sm" placeholder="VD: Nguyễn Văn A" required />
+                                </div>
+                                <div class="mb-2">
+                                    <label asp-for="NewAddress.Phone" class="form-label small text-muted mb-1">Số điện thoại</label>
+                                    <input asp-for="NewAddress.Phone" class="form-control form-control-sm" placeholder="VD: 0901234567" required />
+                                </div>
+                                <div class="mb-2">
+                                    <label asp-for="NewAddress.Line" class="form-label small text-muted mb-1">Địa chỉ chi tiết</label>
+                                    <input asp-for="NewAddress.Line" class="form-control form-control-sm" placeholder="Số nhà, đường, phường/xã, quận/huyện" required />
+                                </div>
+                                <div class="mb-3">
+                                    <label asp-for="NewAddress.City" class="form-label small text-muted mb-1">Tỉnh / Thành phố</label>
+                                    <input asp-for="NewAddress.City" class="form-control form-control-sm" placeholder="VD: TP. Hồ Chí Minh" required />
+                                </div>
+                                <button type="submit" class="btn btn-outline-primary btn-sm w-100">
+                                    <i class="bi bi-bookmark-plus me-1"></i>Lưu địa chỉ
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+}

@@ -1,0 +1,280 @@
+@page "{id:int}"
+@model Chobay.Web.Pages.Listings.DetailModel
+@{
+    ViewData["Title"] = Model.Listing?.Title ?? "Chi tiết sản phẩm";
+    var item = Model.Listing!;
+    var orderedImages = item.Images.OrderBy(i => i.SortOrder).ToList();
+    var mainImgUrl = orderedImages.FirstOrDefault()?.Url;
+    var discount = Chobay.Web.Pages.Listings.DetailModel.DiscountPercent(item.CurrentPrice, item.PreviousPrice);
+    var sellerInitial = string.IsNullOrWhiteSpace(item.SellerName) ? "S" : item.SellerName.Trim()[0].ToString().ToUpperInvariant();
+}
+
+<nav aria-label="breadcrumb" class="mb-3">
+    <ol class="breadcrumb small mb-0">
+        <li class="breadcrumb-item"><a class="text-decoration-none" asp-page="/Index">Trang chủ</a></li>
+        <li class="breadcrumb-item"><a class="text-decoration-none" asp-page="/Listings/Index" asp-route-CategoryId="@item.CategoryId">@item.CategoryName</a></li>
+        <li class="breadcrumb-item active text-truncate" style="max-width: 320px;">@item.Title</li>
+    </ol>
+</nav>
+
+@if (Model.Error is not null)
+{
+    <div class="alert alert-danger d-flex align-items-center gap-2">
+        <i class="bi bi-exclamation-triangle-fill"></i>
+        <span>@Model.Error</span>
+    </div>
+}
+
+<div class="row g-4">
+    @* Gallery ảnh bên trái *@
+    <div class="col-lg-6">
+        <div class="chobay-panel p-3">
+            <div class="position-relative bg-light rounded-3 overflow-hidden">
+                @if (!string.IsNullOrWhiteSpace(mainImgUrl))
+                {
+                    <img id="mainListingImage" data-gallery-main src="@mainImgUrl" class="w-100" style="aspect-ratio: 4 / 3; object-fit: cover;" alt="@item.Title" />
+                }
+                else
+                {
+                    <div class="d-flex align-items-center justify-content-center text-secondary" style="aspect-ratio: 4 / 3;">
+                        <i class="bi bi-image display-4"></i>
+                    </div>
+                }
+
+                @if (discount is not null)
+                {
+                    <span class="discount-badge-overlay">-@discount%</span>
+                }
+            </div>
+
+            @if (orderedImages.Count > 1)
+            {
+                <div class="d-flex gap-2 overflow-auto pt-3">
+                    @for (var idx = 0; idx < orderedImages.Count; idx++)
+                    {
+                        var img = orderedImages[idx];
+                        <img src="@img.Url"
+                             alt="@item.Title - ảnh @(idx + 1)"
+                             class="gallery-thumb @(idx == 0 ? "active" : "")"
+                             data-gallery-thumb="@img.Url"
+                             role="button"
+                             tabindex="0" />
+                    }
+                </div>
+            }
+        </div>
+    </div>
+
+    @* Buy-box bên phải *@
+    <div class="col-lg-6">
+        <div class="chobay-panel p-4 mb-3">
+            <div class="d-flex flex-wrap gap-2 mb-2">
+                <a class="badge rounded-pill bg-primary-soft border text-decoration-none" asp-page="/Listings/Index" asp-route-CategoryId="@item.CategoryId">
+                    <i class="bi bi-tag me-1"></i>@item.CategoryName
+                </a>
+                <span class="badge rounded-pill bg-light text-dark border">
+                    @Chobay.Web.Pages.Listings.DetailModel.ConditionLabel(item.Condition)
+                </span>
+                <span class="badge rounded-pill @(item.IsPurchasable ? "bg-success-subtle text-success border border-success-subtle" : "bg-warning-subtle text-warning-emphasis border border-warning-subtle")">
+                    @Chobay.Web.Pages.Listings.DetailModel.StatusLabel(item.Status, item.IsActive)
+                </span>
+            </div>
+
+            <h1 class="h3 fw-bold mb-3">@item.Title</h1>
+
+            <div class="bg-light rounded-3 p-3 mb-3">
+                <div class="d-flex align-items-baseline gap-2 flex-wrap">
+                    <span class="fs-2 fw-bold text-primary">@((item.CurrentPrice ?? 0m).ToString("N0")) đ</span>
+                    @if (item.PreviousPrice is not null && item.PreviousPrice > (item.CurrentPrice ?? 0m))
+                    {
+                        <span class="text-muted text-decoration-line-through fs-5">@item.PreviousPrice.Value.ToString("N0") đ</span>
+                    }
+                    @if (discount is not null)
+                    {
+                        <span class="discount-badge ms-1">Tiết kiệm @discount%</span>
+                    }
+                </div>
+                <div class="small mt-1 @(item.IsActive && item.Quantity > 0 ? "text-success" : "text-warning-emphasis")">
+                    <i class="bi bi-box-seam me-1"></i>
+                    @(item.IsActive
+                        ? (item.Quantity > 0 ? $"Còn {item.Quantity} sản phẩm có sẵn" : "Tạm hết hàng")
+                        : $"Đang tạm ngừng bán (còn {item.Quantity} sản phẩm)")
+                </div>
+            </div>
+
+            @if (item.IsPurchasable)
+            {
+                <form method="post" asp-page-handler="AddToCart" asp-route-id="@item.Id" class="mb-4">
+                    <div class="row g-2 align-items-center">
+                        <div class="col-auto">
+                            <label asp-for="Quantity" class="form-label small fw-semibold mb-0">Số lượng</label>
+                        </div>
+                        <div class="col-auto">
+                            <div class="input-group" style="width: 132px;">
+                                <button type="button" class="btn btn-outline-secondary btn-sm" id="qtyMinus" aria-label="Giảm số lượng">
+                                    <i class="bi bi-dash"></i>
+                                </button>
+                                <input asp-for="Quantity" id="qtyInput" type="number" min="1" max="@item.Quantity" class="form-control form-control-sm text-center fw-semibold" />
+                                <button type="button" class="btn btn-outline-secondary btn-sm" id="qtyPlus" aria-label="Tăng số lượng">
+                                    <i class="bi bi-plus"></i>
+                                </button>
+                            </div>
+                        </div>
+                        <div class="col-12 col-sm">
+                            <button type="submit" class="btn btn-primary btn-lg w-100 fw-semibold">
+                                <i class="bi bi-cart-plus me-2"></i>Thêm vào giỏ hàng
+                            </button>
+                        </div>
+                    </div>
+                </form>
+            }
+            else
+            {
+                <div class="alert alert-warning d-flex align-items-center gap-2 mb-4">
+                    <i class="bi bi-exclamation-circle-fill"></i>
+                    <span>Sản phẩm hiện không thể đặt mua.</span>
+                </div>
+            }
+
+            <div class="border rounded-3 p-3 mb-3 small bg-white">
+                <div class="d-flex align-items-start gap-2 mb-2">
+                    <i class="bi bi-truck text-primary fs-5"></i>
+                    <div>
+                        <strong>Phí vận chuyển:</strong>
+                        <span class="@(item.ShippingFee == 0 ? "text-success fw-semibold" : "")">
+                            @(item.ShippingFee == 0 ? "Miễn phí vận chuyển" : $"{item.ShippingFee:N0} đ")
+                        </span>
+                        <div class="text-muted">Gộp chung kiện khi mua nhiều món từ cùng người bán.</div>
+                    </div>
+                </div>
+                <div class="d-flex align-items-start gap-2">
+                    <i class="bi bi-shield-check text-success fs-5"></i>
+                    <div>
+                        <strong>Bảo vệ người mua Chobay:</strong>
+                        <span class="text-muted">Hỗ trợ kiểm hàng &amp; hoàn tiền trong 7 ngày nếu sản phẩm không đúng mô tả.</span>
+                    </div>
+                </div>
+            </div>
+
+            @* Thẻ thông tin người bán *@
+            <div class="border rounded-3 p-3 bg-light">
+                <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+                    <div class="d-flex align-items-center gap-3">
+                        <div class="avatar-circle avatar-circle-lg">@sellerInitial</div>
+                        <div>
+                            <div class="fw-bold d-flex align-items-center gap-1">
+                                <span>@item.SellerName</span>
+                                <i class="bi bi-patch-check-fill text-primary small" title="Người bán đã xác minh"></i>
+                            </div>
+                            @if (Model.SellerFeedback is not null)
+                            {
+                                <div class="small text-muted">
+                                    <span class="text-dark fw-semibold">@Model.SellerFeedback.Score</span> điểm uy tín ·
+                                    @if (Model.SellerFeedback.PositivePercent is null)
+                                    {
+                                        <span>Chưa có đánh giá</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-success fw-semibold">@Model.SellerFeedback.PositivePercent.Value.ToString("0.0")% tích cực</span>
+                                    }
+                                </div>
+                            }
+                        </div>
+                    </div>
+                    @if (Model.SellerFeedback is not null && (Model.SellerFeedback.Positive + Model.SellerFeedback.Neutral + Model.SellerFeedback.Negative) > 0)
+                    {
+                        <div class="small text-muted">
+                            <span class="badge bg-success-subtle text-success">@Model.SellerFeedback.Positive tích cực</span>
+                            <span class="badge bg-secondary-subtle text-secondary">@Model.SellerFeedback.Neutral trung lập</span>
+                            @if (Model.SellerFeedback.Negative > 0)
+                            {
+                                <span class="badge bg-danger-subtle text-danger">@Model.SellerFeedback.Negative tiêu cực</span>
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@* Mô tả sản phẩm & Lịch sử điều chỉnh giá *@
+<div class="row g-4 mt-1">
+    <div class="@(item.Prices.Count > 1 ? "col-lg-7" : "col-12")">
+        <div class="chobay-panel p-4 h-100">
+            <h2 class="h5 fw-bold mb-3">
+                <i class="bi bi-file-text text-primary me-2"></i>Mô tả sản phẩm
+            </h2>
+            @if (string.IsNullOrWhiteSpace(item.Description))
+            {
+                <p class="text-muted mb-0">Người bán chưa thêm mô tả chi tiết cho sản phẩm này.</p>
+            }
+            else
+            {
+                <div class="text-body" style="white-space: pre-line;">@item.Description</div>
+            }
+        </div>
+    </div>
+
+    @if (item.Prices.Count > 1)
+    {
+        <div class="col-lg-5">
+            <div class="chobay-panel p-4 h-100">
+                <h2 class="h5 fw-bold mb-3">
+                    <i class="bi bi-graph-up-arrow text-primary me-2"></i>Lịch sử điều chỉnh giá
+                </h2>
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle mb-0 small">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Thời điểm áp dụng</th>
+                                <th class="text-end">Mức giá</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var p in item.Prices.OrderByDescending(x => x.EffectiveFromUtc))
+                            {
+                                <tr>
+                                    <td class="text-muted">@p.EffectiveFromUtc.ToString("dd/MM/yyyy HH:mm")</td>
+                                    <td class="text-end fw-semibold">@p.Price.ToString("N0") đ</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@section Scripts {
+    <script>
+        (function () {
+            const qtyInput = document.getElementById("qtyInput");
+            const minusBtn = document.getElementById("qtyMinus");
+            const plusBtn = document.getElementById("qtyPlus");
+            if (qtyInput && minusBtn && plusBtn) {
+                const max = parseInt(qtyInput.getAttribute("max") || "9999", 10);
+                minusBtn.addEventListener("click", function () {
+                    const current = parseInt(qtyInput.value || "1", 10);
+                    qtyInput.value = Math.max(1, current - 1);
+                });
+                plusBtn.addEventListener("click", function () {
+                    const current = parseInt(qtyInput.value || "1", 10);
+                    qtyInput.value = Math.min(max, current + 1);
+                });
+            }
+
+            // Hỗ trợ đổi ảnh bằng phím Enter/Space trên ảnh thu nhỏ
+            document.querySelectorAll("[data-gallery-thumb]").forEach(function (thumb) {
+                thumb.addEventListener("keydown", function (e) {
+                    if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        thumb.click();
+                    }
+                });
+            });
+        })();
+    </script>
+}

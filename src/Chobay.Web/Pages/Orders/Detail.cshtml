@@ -1,0 +1,345 @@
+@page "{id:int}"
+@model Chobay.Web.Pages.Orders.DetailModel
+@{
+    ViewData["Title"] = $"Đơn hàng #{Model.Order?.Id}";
+    var o = Model.Order!;
+    var isBuyer = Model.CurrentUserId == o.BuyerId;
+    var isSeller = Model.CurrentUserId == o.SellerId;
+    var canFeedback = (isBuyer || isSeller)
+        && (o.Status == "Delivered" || o.Status == "Completed")
+        && !o.Feedbacks.Any(f => f.FromUserId == Model.CurrentUserId);
+
+    var step1Class = "is-done";
+    var step2Class = o.PaidAtUtc is not null ? "is-done" : (o.Status == "PendingPayment" ? "is-active" : "");
+    var step3Class = o.ShippedAtUtc is not null ? "is-done" : (o.Status == "Paid" ? "is-active" : "");
+    var step4Class = o.DeliveredAtUtc is not null ? "is-done" : (o.Status == "Shipped" ? "is-active" : "");
+    var step5Class = o.CompletedAtUtc is not null ? "is-done" : (o.Status == "Delivered" ? "is-active" : "");
+}
+
+<nav aria-label="breadcrumb" class="mb-3">
+    <ol class="breadcrumb small mb-0">
+        <li class="breadcrumb-item"><a class="text-decoration-none" asp-page="/Index">Trang chủ</a></li>
+        <li class="breadcrumb-item"><a class="text-decoration-none" asp-page="/Orders/Index">Đơn hàng đã mua</a></li>
+        <li class="breadcrumb-item active">Đơn #@o.Id</li>
+    </ol>
+</nav>
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+        <h1 class="h3 fw-bold mb-1">Chi tiết đơn hàng #@o.Id</h1>
+        <p class="small text-muted mb-0">
+            <i class="bi bi-person me-1"></i>Người mua: <strong class="text-dark">@o.BuyerName</strong>
+            <span class="mx-2">·</span>
+            <i class="bi bi-shop me-1"></i>Người bán: <strong class="text-dark">@o.SellerName</strong>
+        </p>
+    </div>
+    <span class="badge rounded-pill fs-6 px-3 py-2 @Chobay.Web.Pages.Orders.IndexModel.StatusBadge(o.Status)">
+        <i class="bi @Chobay.Web.Pages.Orders.IndexModel.StatusIcon(o.Status) me-1"></i>@Chobay.Web.Pages.Orders.IndexModel.StatusLabel(o.Status)
+    </span>
+</div>
+
+@if (Model.Error is not null)
+{
+    <div class="alert alert-danger d-flex align-items-center gap-2">
+        <i class="bi bi-exclamation-triangle-fill"></i>
+        <span>@Model.Error</span>
+    </div>
+}
+
+@* Thanh tiến trình 5 bước hoặc banner huỷ đơn *@
+@if (o.Status == "Cancelled")
+{
+    <div class="alert alert-danger chobay-panel border-danger-subtle p-3 mb-4 d-flex align-items-start gap-3">
+        <i class="bi bi-x-octagon-fill fs-3 text-danger"></i>
+        <div>
+            <div class="fw-bold">Đơn hàng đã bị huỷ</div>
+            <div class="small mt-1">
+                @if (!string.IsNullOrWhiteSpace(o.CancelReason))
+                {
+                    <span>Lý do: <strong>@o.CancelReason</strong></span>
+                }
+                @if (o.CancelledAtUtc is not null)
+                {
+                    <span class="ms-2 text-muted">(@o.CancelledAtUtc.Value.ToString("dd/MM/yyyy HH:mm"))</span>
+                }
+            </div>
+        </div>
+    </div>
+}
+else
+{
+    <div class="chobay-panel p-4 mb-4">
+        <div class="order-stepper">
+            <div class="step-item @step1Class">
+                <div class="step-dot"><i class="bi bi-bag-check"></i></div>
+                <div class="step-label">Đặt hàng</div>
+                <div class="text-muted" style="font-size: 0.72rem;">@o.CreatedAtUtc.ToString("dd/MM HH:mm")</div>
+            </div>
+            <div class="step-item @step2Class">
+                <div class="step-dot"><i class="bi bi-credit-card"></i></div>
+                <div class="step-label">Thanh toán</div>
+                @if (o.PaidAtUtc is not null)
+                {
+                    <div class="text-muted" style="font-size: 0.72rem;">@o.PaidAtUtc.Value.ToString("dd/MM HH:mm")</div>
+                }
+            </div>
+            <div class="step-item @step3Class">
+                <div class="step-dot"><i class="bi bi-truck"></i></div>
+                <div class="step-label">Vận chuyển</div>
+                @if (o.ShippedAtUtc is not null)
+                {
+                    <div class="text-muted" style="font-size: 0.72rem;">@o.ShippedAtUtc.Value.ToString("dd/MM HH:mm")</div>
+                }
+            </div>
+            <div class="step-item @step4Class">
+                <div class="step-dot"><i class="bi bi-box2-check"></i></div>
+                <div class="step-label">Đã nhận</div>
+                @if (o.DeliveredAtUtc is not null)
+                {
+                    <div class="text-muted" style="font-size: 0.72rem;">@o.DeliveredAtUtc.Value.ToString("dd/MM HH:mm")</div>
+                }
+            </div>
+            <div class="step-item @step5Class">
+                <div class="step-dot"><i class="bi bi-patch-check"></i></div>
+                <div class="step-label">Hoàn tất</div>
+                @if (o.CompletedAtUtc is not null)
+                {
+                    <div class="text-muted" style="font-size: 0.72rem;">@o.CompletedAtUtc.Value.ToString("dd/MM HH:mm")</div>
+                }
+            </div>
+        </div>
+    </div>
+}
+
+<div class="row g-4">
+    <div class="col-lg-7">
+        @* Sản phẩm trong đơn *@
+        <div class="chobay-panel mb-4 overflow-hidden">
+            <div class="px-4 py-3 bg-white border-bottom fw-bold d-flex align-items-center gap-2">
+                <i class="bi bi-box-seam text-primary"></i>
+                <span>Sản phẩm trong đơn</span>
+            </div>
+            <div class="table-responsive">
+                <table class="table align-middle mb-0 small">
+                    <thead class="table-light">
+                        <tr>
+                            <th class="ps-4">Sản phẩm</th>
+                            <th class="text-end">Đơn giá</th>
+                            <th class="text-center">Số lượng</th>
+                            <th class="text-end pe-4">Thành tiền</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var item in o.Items)
+                        {
+                            <tr>
+                                <td class="ps-4 fw-medium">@item.TitleSnapshot</td>
+                                <td class="text-end">@item.UnitPrice.ToString("N0") đ</td>
+                                <td class="text-center">@item.Quantity</td>
+                                <td class="text-end pe-4 fw-semibold">@item.LineTotal.ToString("N0") đ</td>
+                            </tr>
+                        }
+                    </tbody>
+                    <tfoot class="table-light">
+                        <tr>
+                            <td colspan="3" class="text-end text-muted">Tạm tính</td>
+                            <td class="text-end pe-4">@o.Subtotal.ToString("N0") đ</td>
+                        </tr>
+                        <tr>
+                            <td colspan="3" class="text-end text-muted">Phí vận chuyển</td>
+                            <td class="text-end pe-4">@(o.ShippingFee == 0 ? "Miễn phí" : $"{o.ShippingFee:N0} đ")</td>
+                        </tr>
+                        <tr>
+                            <td colspan="3" class="text-end fw-bold">Tổng thanh toán</td>
+                            <td class="text-end pe-4 fw-bold text-primary fs-6">@o.Total.ToString("N0") đ</td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+        </div>
+
+        @* Đánh giá giao dịch *@
+        <div class="chobay-panel overflow-hidden">
+            <div class="px-4 py-3 bg-white border-bottom fw-bold d-flex align-items-center gap-2">
+                <i class="bi bi-star-fill text-warning"></i>
+                <span>Đánh giá giao dịch</span>
+            </div>
+            <div class="p-4">
+                @if (o.Feedbacks.Count == 0)
+                {
+                    <div class="text-muted small py-2">
+                        <i class="bi bi-chat-square-dots me-1"></i>Chưa có đánh giá nào cho đơn hàng này.
+                    </div>
+                }
+                else
+                {
+                    <div class="d-flex flex-column gap-3 mb-3">
+                        @foreach (var f in o.Feedbacks)
+                        {
+                            <div class="border rounded-3 p-3 bg-light small">
+                                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
+                                    <strong class="text-dark">
+                                        @(f.Direction == "BuyerToSeller" ? "Người mua đánh giá người bán" : "Người bán đánh giá người mua")
+                                    </strong>
+                                    <span class="badge rounded-pill @Chobay.Web.Pages.Orders.DetailModel.RatingBadgeClass(f.Rating)">
+                                        <i class="bi @Chobay.Web.Pages.Orders.DetailModel.RatingIcon(f.Rating) me-1"></i>@Chobay.Web.Pages.Orders.DetailModel.RatingLabel(f.Rating)
+                                    </span>
+                                </div>
+                                <div class="text-body mb-1">
+                                    @(string.IsNullOrWhiteSpace(f.Comment) ? "Không có nhận xét chi tiết." : f.Comment)
+                                </div>
+                                <div class="text-muted" style="font-size: 0.75rem;">
+                                    <i class="bi bi-clock me-1"></i>@f.CreatedAtUtc.ToString("dd/MM/yyyy HH:mm")
+                                </div>
+                            </div>
+                        }
+                    </div>
+                }
+
+                @if (canFeedback)
+                {
+                    <form method="post" asp-page-handler="LeaveFeedback" asp-route-id="@o.Id" class="border-top pt-3 mt-3">
+                        <h2 class="h6 fw-bold mb-3">Gửi đánh giá của bạn</h2>
+
+                        <div class="mb-3">
+                            <label class="form-label small fw-semibold d-block">Mức độ hài lòng</label>
+                            <div class="d-flex flex-wrap gap-2">
+                                <input type="radio" class="btn-check" name="Rating" id="ratingPositive" value="Positive" checked="@(Model.Rating == "Positive" || string.IsNullOrEmpty(Model.Rating))" />
+                                <label class="btn btn-outline-success btn-sm d-inline-flex align-items-center gap-1" for="ratingPositive">
+                                    <i class="bi bi-emoji-smile-fill"></i>
+                                    <span>Tích cực</span>
+                                </label>
+
+                                @if (isBuyer)
+                                {
+                                    <input type="radio" class="btn-check" name="Rating" id="ratingNeutral" value="Neutral" checked="@(Model.Rating == "Neutral")" />
+                                    <label class="btn btn-outline-secondary btn-sm d-inline-flex align-items-center gap-1" for="ratingNeutral">
+                                        <i class="bi bi-emoji-neutral-fill"></i>
+                                        <span>Trung lập</span>
+                                    </label>
+
+                                    <input type="radio" class="btn-check" name="Rating" id="ratingNegative" value="Negative" checked="@(Model.Rating == "Negative")" />
+                                    <label class="btn btn-outline-danger btn-sm d-inline-flex align-items-center gap-1" for="ratingNegative">
+                                        <i class="bi bi-emoji-frown-fill"></i>
+                                        <span>Tiêu cực</span>
+                                    </label>
+                                }
+                            </div>
+                            @if (isSeller && !isBuyer)
+                            {
+                                <div class="form-text mt-2">
+                                    <i class="bi bi-info-circle me-1"></i>Người bán gửi đánh giá tích cực để ghi nhận giao dịch thành công với người mua.
+                                </div>
+                            }
+                        </div>
+
+                        <div class="mb-3">
+                            <label asp-for="Comment" class="form-label small fw-semibold">Nhận xét</label>
+                            <textarea asp-for="Comment" rows="3" class="form-control form-control-sm" placeholder="Chia sẻ trải nghiệm giao dịch của bạn..."></textarea>
+                        </div>
+
+                        <button type="submit" class="btn btn-primary btn-sm px-3">
+                            <i class="bi bi-send me-1"></i>Gửi đánh giá
+                        </button>
+                    </form>
+                }
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        @* Địa chỉ & Vận chuyển & Thanh toán *@
+        <div class="chobay-panel mb-4 overflow-hidden">
+            <div class="px-4 py-3 bg-white border-bottom fw-bold d-flex align-items-center gap-2">
+                <i class="bi bi-geo-alt text-primary"></i>
+                <span>Thông tin giao hàng &amp; Thanh toán</span>
+            </div>
+            <div class="p-4 small">
+                <div class="mb-3">
+                    <div class="text-muted mb-1 fw-semibold">Địa chỉ giao hàng</div>
+                    <div class="p-2 bg-light rounded-3 border text-dark">@o.ShippingAddress</div>
+                </div>
+
+                @if (!string.IsNullOrEmpty(o.Carrier) || !string.IsNullOrEmpty(o.TrackingNumber))
+                {
+                    <div class="mb-3 pt-2 border-top">
+                        <div class="text-muted mb-1 fw-semibold">Thông tin vận đơn</div>
+                        <div class="d-flex flex-wrap gap-3">
+                            @if (!string.IsNullOrEmpty(o.Carrier))
+                            {
+                                <span><i class="bi bi-truck text-primary me-1"></i>Đơn vị: <strong>@o.Carrier</strong></span>
+                            }
+                            @if (!string.IsNullOrEmpty(o.TrackingNumber))
+                            {
+                                <span>Mã vận đơn: <code>@o.TrackingNumber</code></span>
+                            }
+                        </div>
+                    </div>
+                }
+
+                @if (o.Payment is not null)
+                {
+                    <div class="pt-2 border-top">
+                        <div class="text-muted mb-1 fw-semibold">Thanh toán</div>
+                        <div>
+                            <i class="bi bi-credit-card-check text-success me-1"></i>
+                            <strong>@Chobay.Web.Pages.Orders.DetailModel.PaymentMethodLabel(o.Payment.Method)</strong>
+                        </div>
+                        <div class="text-muted mt-1">
+                            Mã giao dịch: <code>@o.Payment.ProviderTxnId</code> · Số tiền: <strong class="text-dark">@o.Payment.Amount.ToString("N0") đ</strong>
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+
+        @* Mốc thời gian *@
+        <div class="chobay-panel overflow-hidden">
+            <div class="px-4 py-3 bg-white border-bottom fw-bold d-flex align-items-center gap-2">
+                <i class="bi bi-clock-history text-primary"></i>
+                <span>Lịch sử đơn hàng</span>
+            </div>
+            <ul class="list-group list-group-flush small">
+                <li class="list-group-item px-4 py-2 d-flex justify-content-between">
+                    <span class="text-muted">Đặt hàng</span>
+                    <span class="fw-medium">@o.CreatedAtUtc.ToString("dd/MM/yyyy HH:mm")</span>
+                </li>
+                @if (o.PaidAtUtc is not null)
+                {
+                    <li class="list-group-item px-4 py-2 d-flex justify-content-between">
+                        <span class="text-muted">Thanh toán</span>
+                        <span class="fw-medium">@o.PaidAtUtc.Value.ToString("dd/MM/yyyy HH:mm")</span>
+                    </li>
+                }
+                @if (o.ShippedAtUtc is not null)
+                {
+                    <li class="list-group-item px-4 py-2 d-flex justify-content-between">
+                        <span class="text-muted">Bàn giao vận chuyển</span>
+                        <span class="fw-medium">@o.ShippedAtUtc.Value.ToString("dd/MM/yyyy HH:mm")</span>
+                    </li>
+                }
+                @if (o.DeliveredAtUtc is not null)
+                {
+                    <li class="list-group-item px-4 py-2 d-flex justify-content-between">
+                        <span class="text-muted">Đã nhận hàng</span>
+                        <span class="fw-medium">@o.DeliveredAtUtc.Value.ToString("dd/MM/yyyy HH:mm")</span>
+                    </li>
+                }
+                @if (o.CompletedAtUtc is not null)
+                {
+                    <li class="list-group-item px-4 py-2 d-flex justify-content-between">
+                        <span class="text-muted">Hoàn tất</span>
+                        <span class="fw-medium text-success">@o.CompletedAtUtc.Value.ToString("dd/MM/yyyy HH:mm")</span>
+                    </li>
+                }
+                @if (o.CancelledAtUtc is not null)
+                {
+                    <li class="list-group-item px-4 py-2 d-flex justify-content-between text-danger">
+                        <span>Đã huỷ</span>
+                        <span class="fw-medium">@o.CancelledAtUtc.Value.ToString("dd/MM/yyyy HH:mm")</span>
+                    </li>
+                }
+            </ul>
+        </div>
+    </div>
+</div>
