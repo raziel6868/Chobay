@@ -37,7 +37,8 @@ public record ListingDetailDto(
     bool IsPurchasable,
     decimal ShippingFee,
     List<ListingImageDto> Images,
-    List<ListingPriceDto> Prices);
+    List<ListingPriceDto> Prices,
+    decimal? DiscountReferencePrice = null);
 
 public record SellerListingDto(
     int Id,
@@ -56,4 +57,5 @@ public record SellerListingDto(
     DateTime CreatedAtUtc,
     string? ThumbnailUrl,
     List<ListingPriceDto> PriceHistory,
-    List<ListingImageDto> Images);
+    List<ListingImageDto> Images,
+    decimal? DiscountReferencePrice = null);

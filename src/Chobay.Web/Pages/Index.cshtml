@@ -142,9 +142,7 @@
         <div class="row g-3">
             @foreach (var item in Model.FeaturedListings)
             {
-                var discountPct = item.PreviousPrice is > 0 && item.PreviousPrice > item.CurrentPrice
-                    ? (int)Math.Round((1m - item.CurrentPrice / item.PreviousPrice.Value) * 100m)
-                    : 0;
+                var discountPct = PriceDisplay.DiscountPercent(item.CurrentPrice, item.DiscountReferencePrice);
 
                 <div class="col-sm-6 col-lg-3">
                     <div class="card h-100 listing-card">
@@ -159,7 +157,7 @@
                                     <i class="bi bi-image fs-1"></i>
                                 </div>
                             }
-                            @if (discountPct > 0)
+                            @if (discountPct is not null)
                             {
                                 <span class="discount-badge-overlay">-@discountPct%</span>
                             }
@@ -179,9 +177,9 @@
                             <div class="mt-auto pt-2 border-top">
                                 <div class="d-flex align-items-baseline gap-2 flex-wrap">
                                     <span class="fw-bold text-primary fs-5">@item.CurrentPrice.ToString("N0") đ</span>
-                                    @if (item.PreviousPrice is not null && item.PreviousPrice > item.CurrentPrice)
+                                    @if (discountPct is not null && item.DiscountReferencePrice is not null)
                                     {
-                                        <span class="small text-muted text-decoration-line-through">@item.PreviousPrice.Value.ToString("N0") đ</span>
+                                        <span class="small text-muted text-decoration-line-through">@item.DiscountReferencePrice.Value.ToString("N0") đ</span>
                                     }
                                 </div>
                                 <div class="d-flex justify-content-between align-items-center text-muted mt-1" style="font-size: 0.78rem;">

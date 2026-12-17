@@ -1,4 +1,5 @@
 @page
+@using System.Globalization
 @using Chobay.Web.Services
 @model Chobay.Web.Pages.Seller.IndexModel
 @{
@@ -119,6 +120,7 @@
 {
     var nowUtc = DateTime.UtcNow;
     var minScheduleVn = VietnamTime.ToVietnam(nowUtc.AddMinutes(1)).ToString("yyyy-MM-ddTHH:mm");
+    var maxScheduleVn = VietnamTime.ToVietnam(nowUtc.AddDays(90)).ToString("yyyy-MM-ddTHH:mm");
     <div class="collapse @(showCreateCollapse ? "show" : "") mb-4" id="createListingCollapse">
         <div class="card chobay-card shadow-sm">
             <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
@@ -157,11 +159,11 @@
                     </div>
                     <div class="col-md-3">
                         <label class="form-label small fw-medium">Giá bán (đ)</label>
-                        <input asp-for="NewListing.Price" type="number" step="0.01" min="0.01" class="form-control form-control-sm" required />
+                        <input asp-for="NewListing.Price" type="number" step="1" min="1000" max="500000000" class="form-control form-control-sm" required />
                     </div>
                     <div class="col-md-3">
                         <label class="form-label small fw-medium">Phí vận chuyển (đ)</label>
-                        <input asp-for="NewListing.ShippingFee" type="number" step="0.01" min="0" class="form-control form-control-sm" required />
+                        <input asp-for="NewListing.ShippingFee" type="number" step="1" min="0" max="50000000" class="form-control form-control-sm" required />
                     </div>
                     <div class="col-md-6">
                         <label class="form-label small fw-medium">Mô tả chi tiết</label>
@@ -310,10 +312,22 @@
                                     }
                                 </td>
                                 <td class="text-end">
+                                    @{
+                                        var sellerDiscountPct = PriceDisplay.DiscountPercent(l.CurrentPrice, l.DiscountReferencePrice);
+                                    }
                                     <div class="fw-bold text-dark">@((l.CurrentPrice ?? 0m).ToString("N0")) đ</div>
-                                    @if (l.PreviousPrice is not null)
+                                    @if (sellerDiscountPct is not null && l.DiscountReferencePrice is not null)
                                     {
-                                        <div class="text-muted text-decoration-line-through" style="font-size: 0.78rem;">@l.PreviousPrice.Value.ToString("N0") đ</div>
+                                        <div class="text-muted" style="font-size: 0.78rem;">
+                                            <span class="text-decoration-line-through">@l.DiscountReferencePrice.Value.ToString("N0") đ</span>
+                                            <span class="badge bg-danger-subtle text-danger ms-1">-@sellerDiscountPct%</span>
+                                        </div>
+                                    }
+                                    else if (l.PreviousPrice is not null && l.PreviousPrice != l.CurrentPrice)
+                                    {
+                                        <div class="text-muted" style="font-size: 0.75rem;">
+                                            Trước đó: @l.PreviousPrice.Value.ToString("N0") đ
+                                        </div>
                                     }
                                     @if (upcomingPrices.Count > 0)
                                     {
@@ -368,17 +382,32 @@
                                 <td>
                                     @if (l.Status != "Ended")
                                     {
-                                        <form method="post" asp-page-handler="ChangePrice" class="d-flex flex-wrap gap-1 align-items-center">
+                                        <form method="post"
+                                              asp-page-handler="ChangePrice"
+                                              class="d-flex flex-wrap gap-1 align-items-center js-change-price-form"
+                                              data-current-price="@((l.CurrentPrice ?? 0m).ToString(CultureInfo.InvariantCulture))"
+                                              data-listing-title="@l.Title">
                                             <input type="hidden" name="id" value="@l.Id" />
                                             <input type="hidden" name="futureScheduledCount" value="@upcomingPrices.Count" />
-                                            <input type="number" name="price" step="0.01" min="0.01" placeholder="Giá mới"
-                                                   class="form-control form-control-sm" style="width: 105px;" required />
-                                            <input type="datetime-local" name="effectiveFromLocal" min="@minScheduleVn"
-                                                   class="form-control form-control-sm" style="width: 165px;"
-                                                   data-bs-toggle="tooltip" title="Để trống nếu áp dụng giá mới ngay" />
-                                            <button type="submit" class="btn btn-sm btn-outline-primary">Đổi giá</button>
+                                            <input type="number" name="price" step="1" min="1000" max="500000000" placeholder="Giá mới (đ)"
+                                                   class="form-control form-control-sm" style="width: 120px;" required />
+                                            @if (l.Status != "Draft")
+                                            {
+                                                <input type="datetime-local" name="effectiveFromLocal" min="@minScheduleVn" max="@maxScheduleVn"
+                                                       class="form-control form-control-sm" style="width: 165px;"
+                                                       data-bs-toggle="tooltip" title="Để trống nếu áp dụng giá mới ngay" />
+                                                <button type="submit" class="btn btn-sm btn-outline-primary">Đổi giá</button>
+                                            }
+                                            else
+                                            {
+                                                <button type="submit" class="btn btn-sm btn-outline-primary">Sửa giá</button>
+                                            }
                                         </form>
-                                        <div class="text-muted mt-1" style="font-size: 0.72rem;">Giờ VN (để trống = áp dụng ngay)</div>
+                                        <div class="text-muted mt-1" style="font-size: 0.72rem;">
+                                            @(l.Status == "Draft"
+                                                ? "Bản nháp chỉ chỉnh giá khởi điểm (chưa hẹn giờ)"
+                                                : "Giờ VN · để trống = áp dụng ngay (tối đa 5 lịch / 90 ngày)")
+                                        </div>
                                     }
                                     else
                                     {
@@ -720,5 +749,27 @@ else
         if (window.bootstrap && window.bootstrap.Tooltip) {
             document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(el => new bootstrap.Tooltip(el));
         }
+
+        document.querySelectorAll('.js-change-price-form').forEach(form => {
+            form.addEventListener('submit', function (e) {
+                const priceInput = form.querySelector('input[name="price"]');
+                if (!priceInput) return;
+                const current = Number(form.dataset.currentPrice || 0);
+                const next = Number(priceInput.value || 0);
+                const title = form.dataset.listingTitle || 'sản phẩm';
+                if (!(current > 0 && next > 0)) return;
+
+                if (next <= current * 0.5) {
+                    const pct = Math.round((1 - next / current) * 100);
+                    if (!window.confirm(`Bạn sắp giảm giá "${title}" tới ${pct}% (từ ${current.toLocaleString('en-US')} đ xuống ${next.toLocaleString('en-US')} đ). Bạn chắc chắn không bị gõ nhầm số 0?`)) {
+                        e.preventDefault();
+                    }
+                } else if (next >= current * 3) {
+                    if (!window.confirm(`Bạn sắp tăng giá "${title}" từ ${current.toLocaleString('en-US')} đ lên ${next.toLocaleString('en-US')} đ. Bạn chắc chắn muốn lưu?`)) {
+                        e.preventDefault();
+                    }
+                }
+            });
+        });
     </script>
 }

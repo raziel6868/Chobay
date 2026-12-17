@@ -25,7 +25,8 @@ public record ListingODataDto(
     decimal CurrentPrice,
     decimal? PreviousPrice,
     string? ThumbnailUrl,
-    DateTime CreatedAtUtc);
+    DateTime CreatedAtUtc,
+    decimal? DiscountReferencePrice = null);
 
 // ---- Danh mục & Tin đăng ----
 public record CategoryDto(int Id, string Name);
@@ -49,7 +50,8 @@ public record ListingDetailDto(
     bool IsPurchasable,
     decimal ShippingFee,
     List<ListingImageDto> Images,
-    List<ListingPriceDto> Prices);
+    List<ListingPriceDto> Prices,
+    decimal? DiscountReferencePrice = null);
 
 public record SellerListingDto(
     int Id,
@@ -68,7 +70,8 @@ public record SellerListingDto(
     DateTime CreatedAtUtc,
     string? ThumbnailUrl,
     List<ListingPriceDto> PriceHistory,
-    List<ListingImageDto>? Images = null);
+    List<ListingImageDto>? Images = null,
+    decimal? DiscountReferencePrice = null);
 
 public record CreateListingResponse(int Id);
 

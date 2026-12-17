@@ -13,6 +13,7 @@ public class ListingODataDto
     public int Quantity { get; set; }
     public decimal CurrentPrice { get; set; }
     public decimal? PreviousPrice { get; set; }
+    public decimal? DiscountReferencePrice { get; set; }
     public string? ThumbnailUrl { get; set; }
     public DateTime CreatedAtUtc { get; set; }
 }

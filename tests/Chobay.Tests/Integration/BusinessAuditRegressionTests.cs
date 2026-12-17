@@ -838,4 +838,170 @@ public class BusinessAuditRegressionTests(ApiFactory api)
         Assert.Equal(ordersBefore, await api.Db(db => db.Orders.CountAsync(o => o.BuyerId == buyerId)));
         Assert.Equal(1, await api.Db(db => db.CartItems.CountAsync(c => c.BuyerId == buyerId && c.ListingId == listingId)));
     }
+
+    [Fact]
+    public async Task Audit_price_change_rejects_unchanged_price_too_far_future_and_more_than_five_scheduled_prices()
+    {
+        var seller = await api.LoginAs("techcorner.vn@gmail.com");
+        var catId = await api.Db(db => db.Categories.Select(c => c.Id).FirstAsync());
+
+        var createRes = await seller.PostAsJsonAsync("/api/listings", new
+        {
+            categoryId = catId,
+            title = "Audit Quy Tắc Đổi Giá & Lịch Hẹn",
+            description = "Mô tả",
+            condition = "New",
+            price = 1_000_000m,
+            quantity = 3,
+            shippingFee = 15_000m,
+        });
+        Assert.Equal(HttpStatusCode.Created, createRes.StatusCode);
+        var listingId = (await HttpAssert.Json(createRes)).GetProperty("id").GetInt32();
+        Assert.Equal(HttpStatusCode.NoContent, (await seller.PostAsync($"/api/listings/{listingId}/publish", null)).StatusCode);
+
+        // 1. Không cho đổi sang đúng giá hiện hành (trùng giá liền trước).
+        var unchangedRes = await seller.PostAsJsonAsync($"/api/listings/{listingId}/prices", new
+        {
+            price = 1_000_000m,
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, unchangedRes.StatusCode);
+        Assert.Equal("price.unchanged", await HttpAssert.ProblemCode(unchangedRes));
+
+        // 2. Không cho hẹn quá 90 ngày.
+        var farRes = await seller.PostAsJsonAsync($"/api/listings/{listingId}/prices", new
+        {
+            price = 900_000m,
+            effectiveFromUtc = DateTime.UtcNow.AddDays(95),
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, farRes.StatusCode);
+        Assert.Equal("price.too_far_future", await HttpAssert.ProblemCode(farRes));
+
+        // 3. Tối đa 5 lịch hẹn tương lai; mốc thứ 6 bị từ chối.
+        var scheduleTimes = new List<DateTime>();
+        for (var i = 1; i <= 5; i++)
+        {
+            var t = DateTime.UtcNow.AddDays(i);
+            scheduleTimes.Add(t);
+            var okRes = await seller.PostAsJsonAsync($"/api/listings/{listingId}/prices", new
+            {
+                price = 1_000_000m - i * 20_000m,
+                effectiveFromUtc = t,
+            });
+            Assert.Equal(HttpStatusCode.NoContent, okRes.StatusCode);
+        }
+
+        var sixthRes = await seller.PostAsJsonAsync($"/api/listings/{listingId}/prices", new
+        {
+            price = 800_000m,
+            effectiveFromUtc = DateTime.UtcNow.AddDays(10),
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, sixthRes.StatusCode);
+        Assert.Equal("price.too_many_scheduled", await HttpAssert.ProblemCode(sixthRes));
+
+        // Huỷ bớt 1 lịch hẹn rồi hẹn quay lại giá ban đầu sau các mốc giảm giá vẫn hợp lệ (vì giá liền trước ở ngày +10 là 920k != 1M).
+        var delRes = await seller.DeleteAsync($"/api/listings/{listingId}/prices?effectiveFromUtc={Uri.EscapeDataString(scheduleTimes[^1].ToString("O"))}");
+        Assert.Equal(HttpStatusCode.NoContent, delRes.StatusCode);
+
+        var restoreScheduleRes = await seller.PostAsJsonAsync($"/api/listings/{listingId}/prices", new
+        {
+            price = 1_000_000m,
+            effectiveFromUtc = DateTime.UtcNow.AddDays(10),
+        });
+        Assert.Equal(HttpStatusCode.NoContent, restoreScheduleRes.StatusCode);
+    }
+
+    [Fact]
+    public async Task Audit_fake_discount_inflate_then_drop_suppresses_discount_reference_price_across_detail_and_odata()
+    {
+        var seller = await api.LoginAs("techcorner.vn@gmail.com");
+        var catId = await api.Db(db => db.Categories.Select(c => c.Id).FirstAsync());
+
+        var createRes = await seller.PostAsJsonAsync("/api/listings", new
+        {
+            categoryId = catId,
+            title = "Audit Chống Nâng Giá Ảo EU Omnibus",
+            description = "Mô tả",
+            condition = "Used",
+            price = 1_000_000m,
+            quantity = 4,
+            shippingFee = 20_000m,
+        });
+        Assert.Equal(HttpStatusCode.Created, createRes.StatusCode);
+        var listingId = (await HttpAssert.Json(createRes)).GetProperty("id").GetInt32();
+        Assert.Equal(HttpStatusCode.NoContent, (await seller.PostAsync($"/api/listings/{listingId}/publish", null)).StatusCode);
+
+        // Bơm giá lên 5,000,000 rồi hạ lại đúng 1,000,000 để giả lập chiêu trò treo -80% ảo.
+        await Task.Delay(25);
+        Assert.Equal(HttpStatusCode.NoContent, (await seller.PostAsJsonAsync($"/api/listings/{listingId}/prices", new { price = 5_000_000m })).StatusCode);
+        await Task.Delay(25);
+        Assert.Equal(HttpStatusCode.NoContent, (await seller.PostAsJsonAsync($"/api/listings/{listingId}/prices", new { price = 1_000_000m })).StatusCode);
+
+        var detailFake = await HttpAssert.Json(await api.Anonymous().GetAsync($"/api/listings/{listingId}"));
+        Assert.Equal(1_000_000m, detailFake.GetProperty("currentPrice").GetDecimal());
+        Assert.Equal(5_000_000m, detailFake.GetProperty("previousPrice").GetDecimal());
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, detailFake.GetProperty("discountReferencePrice").ValueKind);
+
+        var odataFake = await HttpAssert.Json(await api.Anonymous().GetAsync($"/odata/Listings?$filter=Id eq {listingId}"));
+        var odataFakeItem = odataFake.GetProperty("value")[0];
+        Assert.Equal(5_000_000m, odataFakeItem.GetProperty("PreviousPrice").GetDecimal());
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, odataFakeItem.GetProperty("DiscountReferencePrice").ValueKind);
+
+        // Giảm thật xuống 850,000 đ (-15% so với đáy 30 ngày là 1,000,000 đ, KHÔNG tính từ giá ảo 5,000,000 đ).
+        await Task.Delay(25);
+        Assert.Equal(HttpStatusCode.NoContent, (await seller.PostAsJsonAsync($"/api/listings/{listingId}/prices", new { price = 850_000m })).StatusCode);
+
+        var detailReal = await HttpAssert.Json(await api.Anonymous().GetAsync($"/api/listings/{listingId}"));
+        Assert.Equal(850_000m, detailReal.GetProperty("currentPrice").GetDecimal());
+        Assert.Equal(1_000_000m, detailReal.GetProperty("discountReferencePrice").GetDecimal());
+
+        var odataReal = await HttpAssert.Json(await api.Anonymous().GetAsync($"/odata/Listings?$filter=Id eq {listingId}"));
+        Assert.Equal(1_000_000m, odataReal.GetProperty("value")[0].GetProperty("DiscountReferencePrice").GetDecimal());
+    }
+
+    [Fact]
+    public async Task Audit_trivial_discount_below_five_percent_has_no_discount_reference_price()
+    {
+        var seller = await api.LoginAs("techcorner.vn@gmail.com");
+        var catId = await api.Db(db => db.Categories.Select(c => c.Id).FirstAsync());
+
+        async Task<int> CreatePublished(string title, decimal initialPrice)
+        {
+            var res = await seller.PostAsJsonAsync("/api/listings", new
+            {
+                categoryId = catId,
+                title,
+                description = "Mô tả",
+                condition = "New",
+                price = initialPrice,
+                quantity = 2,
+                shippingFee = 10_000m,
+            });
+            Assert.Equal(HttpStatusCode.Created, res.StatusCode);
+            var id = (await HttpAssert.Json(res)).GetProperty("id").GetInt32();
+            Assert.Equal(HttpStatusCode.NoContent, (await seller.PostAsync($"/api/listings/{id}/publish", null)).StatusCode);
+            return id;
+        }
+
+        // Giảm 3% (1,000,000 -> 970,000): chưa đạt ngưỡng 5% → không hiện giá gạch ngang tham chiếu.
+        var id3Pct = await CreatePublished("Audit Giảm Dưới 5%", 1_000_000m);
+        await Task.Delay(25);
+        Assert.Equal(HttpStatusCode.NoContent, (await seller.PostAsJsonAsync($"/api/listings/{id3Pct}/prices", new { price = 970_000m })).StatusCode);
+
+        var detail3 = await HttpAssert.Json(await api.Anonymous().GetAsync($"/api/listings/{id3Pct}"));
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, detail3.GetProperty("discountReferencePrice").ValueKind);
+
+        var odata3 = await HttpAssert.Json(await api.Anonymous().GetAsync($"/odata/Listings?$filter=Id eq {id3Pct}"));
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, odata3.GetProperty("value")[0].GetProperty("DiscountReferencePrice").ValueKind);
+
+        // Giảm đúng 5% (1,000,000 -> 950,000): đạt ngưỡng 5% → trả về DiscountReferencePrice = 1,000,000.
+        var id5Pct = await CreatePublished("Audit Giảm Đúng 5%", 1_000_000m);
+        await Task.Delay(25);
+        Assert.Equal(HttpStatusCode.NoContent, (await seller.PostAsJsonAsync($"/api/listings/{id5Pct}/prices", new { price = 950_000m })).StatusCode);
+
+        var detail5 = await HttpAssert.Json(await api.Anonymous().GetAsync($"/api/listings/{id5Pct}"));
+        Assert.Equal(1_000_000m, detail5.GetProperty("discountReferencePrice").GetDecimal());
+
+        var odata5 = await HttpAssert.Json(await api.Anonymous().GetAsync($"/odata/Listings?$filter=Id eq {id5Pct}"));
+        Assert.Equal(1_000_000m, odata5.GetProperty("value")[0].GetProperty("DiscountReferencePrice").GetDecimal());
+    }
 }

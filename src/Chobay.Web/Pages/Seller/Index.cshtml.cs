@@ -65,6 +65,19 @@ public class IndexModel(ChobayApiClient api) : PageModel
     public async Task<IActionResult> OnPostCreateListingAsync()
     {
         Tab = "listings";
+        if (PriceDisplay.ValidateSellerVndPrice(NewListing.Price) is { } priceErr)
+        {
+            Error = priceErr;
+            await LoadAsync();
+            return Page();
+        }
+        if (NewListing.ShippingFee < 0 || NewListing.ShippingFee > 50_000_000m || decimal.Truncate(NewListing.ShippingFee) != NewListing.ShippingFee)
+        {
+            Error = "Phí vận chuyển VND phải là số nguyên từ 0 đ đến 50,000,000 đ.";
+            await LoadAsync();
+            return Page();
+        }
+
         var validFiles = NewListingImages.Where(f => f.Length > 0).ToList();
         if (validFiles.Count == 0)
         {
@@ -186,6 +199,13 @@ public class IndexModel(ChobayApiClient api) : PageModel
     public async Task<IActionResult> OnPostChangePriceAsync(int id, decimal price, DateTime? effectiveFromLocal, int futureScheduledCount = 0)
     {
         Tab = "listings";
+        if (PriceDisplay.ValidateSellerVndPrice(price) is { } priceErr)
+        {
+            Error = priceErr;
+            await LoadAsync();
+            return Page();
+        }
+
         DateTime? when = effectiveFromLocal is null
             ? null
             : VietnamTime.ToUtcFromVietnam(effectiveFromLocal.Value);

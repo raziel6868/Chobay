@@ -110,11 +110,6 @@ public class IndexModel(ChobayApiClient api) : PageModel
         _ => "bg-light text-dark border",
     };
 
-    public static int? DiscountPercent(decimal currentPrice, decimal? previousPrice)
-    {
-        if (previousPrice is null || previousPrice <= currentPrice || previousPrice <= 0)
-            return null;
-        var pct = (int)Math.Round((previousPrice.Value - currentPrice) / previousPrice.Value * 100m, MidpointRounding.AwayFromZero);
-        return Math.Max(1, pct);
-    }
+    public static int? DiscountPercent(decimal currentPrice, decimal? discountReferencePrice)
+        => PriceDisplay.DiscountPercent(currentPrice, discountReferencePrice);
 }

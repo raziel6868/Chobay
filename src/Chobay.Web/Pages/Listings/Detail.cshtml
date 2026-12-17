@@ -1,11 +1,12 @@
 @page "{id:int}"
+@using Chobay.Web.Services
 @model Chobay.Web.Pages.Listings.DetailModel
 @{
     ViewData["Title"] = Model.Listing?.Title ?? "Chi tiết sản phẩm";
     var item = Model.Listing!;
     var orderedImages = item.Images.OrderBy(i => i.SortOrder).ToList();
     var mainImgUrl = orderedImages.FirstOrDefault()?.Url;
-    var discount = Chobay.Web.Pages.Listings.DetailModel.DiscountPercent(item.CurrentPrice, item.PreviousPrice);
+    var discount = PriceDisplay.DiscountPercent(item.CurrentPrice, item.DiscountReferencePrice);
     var sellerInitial = string.IsNullOrWhiteSpace(item.SellerName) ? "S" : item.SellerName.Trim()[0].ToString().ToUpperInvariant();
 }
 
@@ -85,9 +86,9 @@
             <div class="bg-light rounded-3 p-3 mb-3">
                 <div class="d-flex align-items-baseline gap-2 flex-wrap">
                     <span class="fs-2 fw-bold text-primary">@((item.CurrentPrice ?? 0m).ToString("N0")) đ</span>
-                    @if (item.PreviousPrice is not null && item.PreviousPrice > (item.CurrentPrice ?? 0m))
+                    @if (discount is not null && item.DiscountReferencePrice is not null)
                     {
-                        <span class="text-muted text-decoration-line-through fs-5">@item.PreviousPrice.Value.ToString("N0") đ</span>
+                        <span class="text-muted text-decoration-line-through fs-5">@item.DiscountReferencePrice.Value.ToString("N0") đ</span>
                     }
                     @if (discount is not null)
                     {

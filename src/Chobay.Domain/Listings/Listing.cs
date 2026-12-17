@@ -141,7 +141,10 @@ public class Listing
     ///   - tin đã Ended → "listing.invalid_transition"
     ///   - giá không hợp lệ → "price.invalid"
     ///   - effectiveFromUtc &lt; nowUtc (sửa giá quá khứ) → "price.backdated"
+    ///   - effectiveFromUtc &gt; nowUtc + 90 ngày → "price.too_far_future"
     ///   - đã có dòng cùng EffectiveFromUtc → "price.duplicate_time"
+    ///   - giá mới trùng với giá liền trước tại thời điểm hiệu lực → "price.unchanged"
+    ///   - vượt quá 5 lịch hẹn tương lai trên một tin → "price.too_many_scheduled"
     /// </summary>
     public void ChangePrice(decimal newPrice, DateTime effectiveFromUtc, DateTime nowUtc)
     {
@@ -153,8 +156,18 @@ public class Listing
         if (effectiveFromUtc < nowUtc)
             throw new DomainException("price.backdated", "Không thể đặt thời điểm hiệu lực trong quá khứ");
 
+        if (effectiveFromUtc > nowUtc + PriceSchedule.MaxScheduleHorizon)
+            throw new DomainException("price.too_far_future", "Chỉ được hẹn giờ đổi giá trong vòng tối đa 90 ngày tới");
+
         if (Prices.Any(p => p.EffectiveFromUtc == effectiveFromUtc))
             throw new DomainException("price.duplicate_time", "Đã tồn tại mức giá tại thời điểm này");
+
+        var priorPrice = PriceSchedule.CurrentPrice(Prices, effectiveFromUtc);
+        if (priorPrice.HasValue && priorPrice.Value == newPrice)
+            throw new DomainException("price.unchanged", "Giá mới phải khác mức giá liền trước tại thời điểm áp dụng");
+
+        if (effectiveFromUtc > nowUtc && Prices.Count(p => p.EffectiveFromUtc > nowUtc) >= PriceSchedule.MaxScheduledPrices)
+            throw new DomainException("price.too_many_scheduled", "Mỗi tin đăng chỉ được đặt tối đa 5 lịch hẹn giá trong tương lai");
 
         Prices.Add(new ListingPrice
         {

@@ -87,6 +87,14 @@ public class ListingRepository(ChobayDbContext db) : IListingRepository
                 l.Stock AS Quantity,
                 cp.Price AS CurrentPrice,
                 pp.Price AS PreviousPrice,
+                CASE
+                    WHEN refp.LowestPrior30d IS NOT NULL
+                         AND refp.LowestPrior30d > 0
+                         AND cp.Price < refp.LowestPrior30d
+                         AND (refp.LowestPrior30d - cp.Price) >= (refp.LowestPrior30d * 0.05)
+                    THEN refp.LowestPrior30d
+                    ELSE CAST(NULL AS decimal(18, 2))
+                END AS DiscountReferencePrice,
                 img.Url AS ThumbnailUrl,
                 l.CreatedAtUtc
             FROM Listings l
@@ -106,6 +114,22 @@ public class ListingRepository(ChobayDbContext db) : IListingRepository
                   AND (cp.EffectiveFromUtc IS NULL OR p2.EffectiveFromUtc < cp.EffectiveFromUtc)
                 ORDER BY p2.EffectiveFromUtc DESC
             ) pp
+            OUTER APPLY (
+                SELECT MIN(p3.Price) AS LowestPrior30d
+                FROM ListingPrices p3
+                WHERE p3.ListingId = l.Id
+                  AND cp.EffectiveFromUtc IS NOT NULL
+                  AND p3.EffectiveFromUtc < cp.EffectiveFromUtc
+                  AND p3.EffectiveFromUtc >= ISNULL(
+                      (
+                          SELECT MAX(p4.EffectiveFromUtc)
+                          FROM ListingPrices p4
+                          WHERE p4.ListingId = l.Id
+                            AND p4.EffectiveFromUtc <= DATEADD(DAY, -30, cp.EffectiveFromUtc)
+                      ),
+                      DATEADD(DAY, -30, cp.EffectiveFromUtc)
+                  )
+            ) refp
             OUTER APPLY (
                 SELECT TOP 1 i.Url
                 FROM ListingImages i

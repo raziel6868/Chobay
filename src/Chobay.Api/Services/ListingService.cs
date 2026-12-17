@@ -237,7 +237,8 @@ public class ListingService(
             listing.IsPurchasable,
             listing.ShippingFee,
             listing.Images.OrderBy(i => i.SortOrder).Select(i => new ListingImageDto(i.Id, i.Url, i.SortOrder)).ToList(),
-            visiblePrices);
+            visiblePrices,
+            PriceSchedule.DiscountReferencePrice(listing.Prices, now));
     }
 
     public async Task<List<SellerListingDto>> GetSellerListingsAsync(int sellerId)
@@ -270,7 +271,8 @@ public class ListingService(
                 l.CreatedAtUtc,
                 imgs.Select(i => i.Url).FirstOrDefault(),
                 l.Prices.OrderByDescending(p => p.EffectiveFromUtc).Select(p => new ListingPriceDto(p.Price, p.EffectiveFromUtc)).ToList(),
-                imgs);
+                imgs,
+                PriceSchedule.DiscountReferencePrice(l.Prices, now));
         }).ToList();
     }
 

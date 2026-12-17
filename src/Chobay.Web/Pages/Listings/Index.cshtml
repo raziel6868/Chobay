@@ -1,4 +1,5 @@
 @page
+@using Chobay.Web.Services
 @model Chobay.Web.Pages.Listings.IndexModel
 @{
     ViewData["Title"] = "Khám phá sản phẩm";
@@ -139,7 +140,7 @@
                 <div class="row row-cols-1 row-cols-sm-2 row-cols-xl-3 g-3">
                     @foreach (var item in Model.Items)
                     {
-                        var discount = Chobay.Web.Pages.Listings.IndexModel.DiscountPercent(item.CurrentPrice, item.PreviousPrice);
+                        var discount = PriceDisplay.DiscountPercent(item.CurrentPrice, item.DiscountReferencePrice);
                         <div class="col">
                             <div class="card h-100 listing-card position-relative">
                                 <div class="position-relative bg-light">
@@ -176,9 +177,9 @@
                                     <div class="mt-auto">
                                         <div class="d-flex align-items-baseline gap-2 flex-wrap">
                                             <span class="fw-bold text-primary fs-5">@item.CurrentPrice.ToString("N0") đ</span>
-                                            @if (item.PreviousPrice is not null && item.PreviousPrice > item.CurrentPrice)
+                                            @if (discount is not null && item.DiscountReferencePrice is not null)
                                             {
-                                                <span class="small text-muted text-decoration-line-through">@item.PreviousPrice.Value.ToString("N0") đ</span>
+                                                <span class="small text-muted text-decoration-line-through">@item.DiscountReferencePrice.Value.ToString("N0") đ</span>
                                             }
                                         </div>
 
