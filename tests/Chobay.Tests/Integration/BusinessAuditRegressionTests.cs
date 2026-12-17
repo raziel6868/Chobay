@@ -1004,4 +1004,60 @@ public class BusinessAuditRegressionTests(ApiFactory api)
         var odata5 = await HttpAssert.Json(await api.Anonymous().GetAsync($"/odata/Listings?$filter=Id eq {id5Pct}"));
         Assert.Equal(1_000_000m, odata5.GetProperty("value")[0].GetProperty("DiscountReferencePrice").GetDecimal());
     }
+
+    [Fact]
+    public async Task Audit_discount_badge_caps_at_99_percent_and_expires_after_30_days_perpetual_sale()
+    {
+        Assert.Equal(99, PriceSchedule.DiscountPercent(1_000m, 260_000m));
+
+        var seller = await api.LoginAs("techcorner.vn@gmail.com");
+        var catId = await api.Db(db => db.Categories.Select(c => c.Id).FirstAsync());
+
+        var createRes = await seller.PostAsJsonAsync("/api/listings", new
+        {
+            categoryId = catId,
+            title = "Audit Chống Perpetual Sale Sau 30 Ngày",
+            description = "Mô tả",
+            condition = "New",
+            price = 260_000m,
+            quantity = 3,
+            shippingFee = 20_000m,
+        });
+        Assert.Equal(HttpStatusCode.Created, createRes.StatusCode);
+        var listingId = (await HttpAssert.Json(createRes)).GetProperty("id").GetInt32();
+        Assert.Equal(HttpStatusCode.NoContent, (await seller.PostAsync($"/api/listings/{listingId}/publish", null)).StatusCode);
+
+        await Task.Delay(25);
+        Assert.Equal(HttpStatusCode.NoContent, (await seller.PostAsJsonAsync($"/api/listings/{listingId}/prices", new { price = 1_000m })).StatusCode);
+
+        // Giả lập giá gốc 260k từ -45 ngày và mức giảm 1k đã kéo dài 31 ngày (> 30 ngày → tự tắt badge).
+        var now = DateTime.UtcNow;
+        await api.Db(async db =>
+        {
+            await db.ListingPrices
+                .Where(p => p.ListingId == listingId && p.Price == 260_000m)
+                .ExecuteUpdateAsync(s => s.SetProperty(p => p.EffectiveFromUtc, now.AddDays(-45)));
+            await db.ListingPrices
+                .Where(p => p.ListingId == listingId && p.Price == 1_000m)
+                .ExecuteUpdateAsync(s => s.SetProperty(p => p.EffectiveFromUtc, now.AddDays(-31)));
+        });
+
+        var expiredDetail = await HttpAssert.Json(await api.Anonymous().GetAsync($"/api/listings/{listingId}"));
+        Assert.Equal(1_000m, expiredDetail.GetProperty("currentPrice").GetDecimal());
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, expiredDetail.GetProperty("discountReferencePrice").ValueKind);
+
+        var expiredOData = await HttpAssert.Json(await api.Anonymous().GetAsync($"/odata/Listings?$filter=Id eq {listingId}"));
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, expiredOData.GetProperty("value")[0].GetProperty("DiscountReferencePrice").ValueKind);
+
+        // Khi mức giảm nằm trong vòng 30 ngày (-10 ngày), cả Detail và OData vẫn trả giá tham chiếu 260,000 đ (badge -99%).
+        await api.Db(db => db.ListingPrices
+            .Where(p => p.ListingId == listingId && p.Price == 1_000m)
+            .ExecuteUpdateAsync(s => s.SetProperty(p => p.EffectiveFromUtc, now.AddDays(-10))));
+
+        var activeDetail = await HttpAssert.Json(await api.Anonymous().GetAsync($"/api/listings/{listingId}"));
+        Assert.Equal(260_000m, activeDetail.GetProperty("discountReferencePrice").GetDecimal());
+
+        var activeOData = await HttpAssert.Json(await api.Anonymous().GetAsync($"/odata/Listings?$filter=Id eq {listingId}"));
+        Assert.Equal(260_000m, activeOData.GetProperty("value")[0].GetProperty("DiscountReferencePrice").GetDecimal());
+    }
 }

@@ -67,6 +67,10 @@ public static class PriceSchedule
             return null;
 
         var current = effective[0];
+        // Chống Perpetual Sale (FTC/EU): sau 30 ngày giữ nguyên mức giảm thì coi như giá thường mới, tự tắt gạch ngang.
+        if (atUtc - current.EffectiveFromUtc > ReferencePriceWindow)
+            return null;
+
         var windowStart = current.EffectiveFromUtc - ReferencePriceWindow;
         var prior = effective.Skip(1).ToList();
 
@@ -96,7 +100,7 @@ public static class PriceSchedule
         if (rate < MinBadgeDiscountRate)
             return null;
 
-        return (int)Math.Round(rate * 100m, MidpointRounding.AwayFromZero);
+        return Math.Min(99, (int)Math.Round(rate * 100m, MidpointRounding.AwayFromZero));
     }
 
     /// <summary>

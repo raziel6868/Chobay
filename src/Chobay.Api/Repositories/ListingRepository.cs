@@ -89,6 +89,7 @@ public class ListingRepository(ChobayDbContext db) : IListingRepository
                 pp.Price AS PreviousPrice,
                 CASE
                     WHEN refp.LowestPrior30d IS NOT NULL
+                         AND cp.EffectiveFromUtc >= DATEADD(DAY, -30, {nowUtc})
                          AND refp.LowestPrior30d > 0
                          AND cp.Price < refp.LowestPrior30d
                          AND (refp.LowestPrior30d - cp.Price) >= (refp.LowestPrior30d * 0.05)

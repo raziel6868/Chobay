@@ -19,7 +19,7 @@ public static class PriceDisplay
         if (rate < MinBadgeDiscountRate)
             return null;
 
-        return (int)Math.Round(rate * 100m, MidpointRounding.AwayFromZero);
+        return Math.Min(99, (int)Math.Round(rate * 100m, MidpointRounding.AwayFromZero));
     }
 
     public static string? ValidateSellerVndPrice(decimal price)
